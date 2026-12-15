@@ -18,6 +18,7 @@ export interface BirthFormState {
   province: string;
   city: string;
   longitude: number;
+  utcOffsetMinutes?: number;
   gender: 'male' | 'female';
 }
 
@@ -53,6 +54,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
     unknownTime: initialData?.unknownTime ?? false,
     province: initialData?.province ?? '',
     city: initialData?.city ?? '',
+    utcOffsetMinutes: initialData?.utcOffsetMinutes,
     longitude: initialData?.longitude ?? 120,
     gender: initialData?.gender ?? 'male',
   });
@@ -66,6 +68,21 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form]);
 
+  const [search,setSearch]=useState('');
+  const [places,setPlaces]=useState<{region:string;city:string;lon:number;utcOffsetMin:number}[]>([]);
+  const [unavailable,setUnavailable]=useState(false);
+  useEffect(()=>{
+    if(!search.trim()) {setPlaces([]);return;}
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try{
+        const res=await fetch('/api/places?q='+encodeURIComponent(search.trim()),{signal:controller.signal});
+        setUnavailable(!res.ok);
+        setPlaces(res.ok?await res.json():[]);
+      }catch{if(!controller.signal.aborted)setUnavailable(true);}
+    },250);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[search]);
   const cityList = useMemo(() => {
     const prov = PROVINCES.find(p => p.name === form.province);
     return prov ? prov.cities : [];
@@ -83,7 +100,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
 
   const errors = {
     year: !form.year ? '请选择出生年份'
-      : y < 1900 || y > 2026 ? '年份范围：1900–2026'
+      : y < 1900 || y > 2050 ? '年份范围：1900–2050'
       : '',
     month: !form.month ? '请选择月份' : '',
     day: !form.day ? '请选择日期'
@@ -115,7 +132,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
   const handleProvince = (prov: string) => {
     const provData = PROVINCES.find(p => p.name === prov);
     const firstCity = provData?.cities[0];
-    setForm({ ...form, province: prov, city: firstCity?.name || '', longitude: firstCity?.longitude ?? 120 });
+    setForm({ ...form, province: prov, utcOffsetMinutes: undefined, city: firstCity?.name || '', longitude: firstCity?.longitude ?? 120 });
   };
 
   const handleCity = (cityName: string) => {
@@ -238,7 +255,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
               required
             >
               <option value="">年份</option>
-              {Array.from({ length: 127 }, (_, i) => 2026 - i).map(yr => (
+              {Array.from({ length: 151 }, (_, i) => 2050 - i).map(yr => (
                 <option key={yr} value={String(yr)}>{yr}</option>
               ))}
             </select>
@@ -305,6 +322,16 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
             ))}
           </select>
         </div>
+        <details style={{marginTop:10,fontSize:13,color:labelClr}}>
+          <summary style={{cursor:'pointer'}}>全球城市及区县 · {form.utcOffsetMinutes!=null?form.province+' '+form.city:'搜索'}</summary>
+          <input style={inputStyle} placeholder="输入城市中文名或英文名" value={search} onChange={e=>setSearch(e.target.value)}/>
+          {unavailable&&<p>需在服务器运行 node scripts/import-readings.mjs --locations</p>}
+          {places.map((p,i)=><button type="button" key={i} style={{display:'block',textAlign:'left',padding:6}} onClick={()=>{
+            setForm({...form,province:p.region,city:p.city,longitude:p.lon,utcOffsetMinutes:p.utcOffsetMin});setSearch('');
+          }}>{p.region} · {p.city} · UTC {p.utcOffsetMin/60}</button>)}
+          <p>地点数据来自 Ouranic / GeoNames（CC BY 4.0）。使用固定标准时区，请先扣除当地夏令时。</p>
+          {form.utcOffsetMinutes!=null&&<button type="button" onClick={()=>handleProvince('')}>清除地点</button>}
+        </details>
         <AnimatePresence mode="wait">
           {form.province ? (
             <motion.p
@@ -314,7 +341,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
               exit={{ opacity: 0 }}
               style={{ fontSize: '10px', color: isDark ? 'rgba(180,210,235,0.85)' : 'rgba(100,70,10,0.5)', marginTop: '5px' }}
             >
-              {form.city || '（请选择城市）'} · 经度 {form.longitude.toFixed(1)}°E · 总时差 {offsetMin > 0 ? '+' : ''}{offsetMin} 分钟{solarTime.dateValid ? '（含均时差）' : ''}
+              {form.city || '（请选择城市）'} · 经度 {Math.abs(form.longitude).toFixed(1)}°{form.longitude<0?'W':'E'} · 总时差 {offsetMin > 0 ? '+' : ''}{offsetMin} 分钟{solarTime.dateValid ? '（含均时差）' : ''}
             </motion.p>
           ) : (
             <motion.p
@@ -332,7 +359,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
 
       {/* ── 出生时间 ── */}
       <div style={{ marginBottom: '16px' }}>
-        <label style={{ display: 'block', fontSize: '11px', color: labelClr, marginBottom: '6px', letterSpacing: '0.05em' }}>出生时间（北京时间）</label>
+        <label style={{ display: 'block', fontSize: '11px', color: labelClr, marginBottom: '6px', letterSpacing: '0.05em' }}>出生时间（出生地标准时间）</label>
         <div style={{ borderRadius: '14px', padding: '12px', background: panelBg, border: `1px solid ${panelBorder}`, opacity: form.unknownTime ? 0.45 : 1, pointerEvents: form.unknownTime ? 'none' : 'auto', transition: 'opacity 0.2s' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '8px' }}>
             <select

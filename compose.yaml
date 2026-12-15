@@ -1,0 +1,17 @@
+services:
+  ziwei:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      ZIWEI_LLM_BASE_URL: ${ZIWEI_LLM_BASE_URL:-}
+      ZIWEI_LLM_API_KEY: ${ZIWEI_LLM_API_KEY:-}
+      ZIWEI_LLM_MODEL: ${ZIWEI_LLM_MODEL:-}
+      ZIWEI_TOOLS: ${ZIWEI_TOOLS:-0}
+      ZIWEI_PASSWORD: ${ZIWEI_PASSWORD:-}
+      ZIWEI_WEB_IMPORT: ${ZIWEI_WEB_IMPORT:-0}
+    volumes:
+      - readings:/app/data
+    restart: unless-stopped
+volumes:
+  readings:

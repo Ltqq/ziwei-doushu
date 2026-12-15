@@ -7,13 +7,14 @@ function isValidLongitude(longitude: number): boolean {
 }
 
 /** 表单预览和提交共用：北京时间 + 经度修正 + 出生日期对应的均时差。 */
-export function formToTrueSolarTime(form: Pick<BirthFormState, 'year' | 'month' | 'day' | 'clockHour' | 'clockMinute' | 'province' | 'longitude'>) {
+export function formToTrueSolarTime(form: Pick<BirthFormState, 'year' | 'month' | 'day' | 'clockHour' | 'clockMinute' | 'province' | 'longitude' | 'utcOffsetMinutes'>) {
   return calculateTrueSolarTime({
     year: parseInt(form.year) || 0,
     month: parseInt(form.month) || 0,
     day: parseInt(form.day) || 0,
     clockHour: parseInt(form.clockHour) || 0,
     clockMinute: parseInt(form.clockMinute) || 0,
+    utcOffsetMinutes: form.utcOffsetMinutes,
     longitude: form.province ? form.longitude : undefined,
   });
 }
@@ -66,6 +67,7 @@ export function formToSearchParams(form: BirthFormState): URLSearchParams {
     p.set('mi', form.clockMinute);
   }
   if (form.province) p.set('p', form.province);
+  if (form.utcOffsetMinutes != null) p.set('utc', String(form.utcOffsetMinutes));
   if (form.city) p.set('c', form.city);
   if (form.longitude !== 120 && isValidLongitude(form.longitude)) p.set('lo', String(form.longitude));
   p.set('g', form.gender === 'male' ? 'm' : 'f');
@@ -81,6 +83,7 @@ export function searchParamsToForm(params: URLSearchParams): Partial<BirthFormSt
   const rawLongitude = params.get('lo')?.trim();
   const longitude = rawLongitude ? Number(rawLongitude) : 120;
   return {
+    ...(params.has('utc') && Math.abs(Number(params.get('utc'))) <= 840 ? {utcOffsetMinutes: Number(params.get('utc'))} : {}),
     name: params.get('n') || '',
     year,
     month,

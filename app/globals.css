@@ -434,3 +434,36 @@ body {
    select 本身是半透明底 + 浅色字，Windows 上原生下拉列表是白底，浅灰字配白底看不清（#14） */
 [data-theme="dark"] select { color-scheme: dark; }
 [data-theme="dark"] select option { background-color: var(--bg-2); color: var(--tx-1); }
+
+.study { color:var(--tx-1); font-size:14px; }
+.study h1,.study h2,.study h3 {font-family: "Songti SC",SimSun,serif;font-weight:600;letter-spacing:.06em}
+.study h1 {font-size:30px;margin:24px 0 10px}
+.study h2 {font-size:21px; margin:10px 0}
+.study h3 {font-size:15px;color:var(--ac);margin:10px 0}
+.study p {font-size:13px;line-height:1.75;color:var(--tx-2);margin:6px 0}
+.study nav,.study .topics {display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 0}
+.study nav a,.study nav button,.study-panel button,.study nav select,.study input[type=date],.study-chat input {border:1px solid var(--bdr-med);border-radius:8px;padding:7px 10px;background:var(--bg-card);color:var(--tx-1);font-size:13px}
+.study nav a:hover,.study nav button:hover,.study-panel button:hover,.study-panel button[aria-pressed=true] {background:var(--ac-bg);color:var(--ac);border-color:var(--ac)}
+.study .topics {padding:14px; gap:5px;border-bottom:1px solid var(--bdr-med);margin-bottom:10px}
+.study .topics button {padding:5px 8px;font-size:12px}
+.study article {white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere;margin:10px 0 18px}
+.study strong,.study summary,.study-panel a {color:var(--ac)}
+.study details,.study-chat {border-top:1px solid var(--bdr-med);padding:10px 0}
+.study summary {cursor:pointer}
+.study code {overflow-wrap:anywhere;font-size:12px;display:block;margin:10px 0}
+.study-chat {padding:0 14px 8px}
+.study-chat p {font-size:11px}
+.chat-user {background:var(--ac-bg);padding:2px 12px;border-radius:10px}
+@media print {
+  .no-print {display:none!important}
+  .study-grid {display:block!important}
+  .study-panel,.study-panel>div {height:auto!important;overflow:visible!important;display:block;box-shadow:none}
+  #board {break-after:page}
+  .study * {color:#171717!important;background:white!important}
+}
+#board {--t-bg:var(--bg-card);--t-gold:var(--ac);--t-faint:var(--tx-2);--t-border:var(--bdr-heavy)}
+.study-panel {background:var(--bg-card);border:1px solid var(--bdr-med);border-radius:16px}
+.study [role=alert]{color:var(--ji)}
+.study nav button:disabled,.study button:disabled {opacity:.55;cursor:default}
+[data-theme=dark] .study input[type=date]{color-scheme:dark}
+@media (max-width:560px){.study .topics{padding:8px}.study .topics button{padding:4px 5px}}

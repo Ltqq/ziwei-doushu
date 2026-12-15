@@ -43,6 +43,8 @@ export function useHistory() {
           e.form.month === form.month &&
           e.form.day === form.day &&
           e.form.gender === form.gender &&
+          e.form.utcOffsetMinutes === form.utcOffsetMinutes && e.form.longitude === form.longitude && e.form.province === form.province &&
+          e.form.unknownTime === form.unknownTime &&
           e.form.clockHour === form.clockHour &&
           e.form.clockMinute === form.clockMinute)
       );

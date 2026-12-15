@@ -1,0 +1,68 @@
+# 紫微斗数个人自部署版
+
+此分支以 Renhuai123/ziwei-doushu 的排盘算法为基础，保留原仓库的 MIT 声明。适合个人或家庭私有实例。可独立运行，不需要 Ouranic 账号。新增服务端实现与官网私有引擎互不依赖。
+
+## Docker Compose
+
+```bash
+git clone -b feat/self-hosted https://github.com/Ltqq/ziwei-doushu.git
+cd ziwei-doushu
+cp .env.example .env
+docker compose up -d --build
+```
+
+打开 [起盘页](http://127.0.0.1:3000/chart)。默认仅绑定本机。远程使用可通过 SSH 端口转发或有认证的 HTTPS 反向代理，流式问答需关闭代理响应缓冲。密码为空时没有访问控制，切勿直接暴露到公网。单用户账号为 `ziwei`，设置 `ZIWEI_PASSWORD` 后使用浏览器登录。建议使用随机长密码。
+
+不使用 Docker 时需要 Node.js 22、npm、zstd。复制 .env.example 为 .env.local，依次运行下列命令。
+
+```bash
+npm ci
+npm run build -- --webpack
+npm start -- --hostname 127.0.0.1
+```
+
+## 本地与完整解读
+
+无需模型即可浏览命盘、十三主题研读提示、三方四正、格局和主星古籍节选。十项合盘按同主题主星是否有交集统计，空宫取对宫，不评价关系好坏。知识库的 182 个专题由主星观察角度、主题问题和检索到的古籍组成，不是原作者私有断语库。
+
+完整正文按需导入。第一次建议用 1984 年 2 月 2 日 00:00、男、不选地点。页面上的盘键应为 `00-01-01-0-male`。请使用本人盘面显示的盘键，不要把未校正的钟点直接拼入键。
+
+- 网页方式需要设置站点密码和 `ZIWEI_WEB_IMPORT=1`。启动后在研读卡下方展开「导入本盘的完整解读」，点击下载。导入耗时取决于带宽与分片中记录的位置。若反向代理超时，可稍后点击「重新读取」。
+- 命令行方式支持一次输入多张盘键，同一分片只扫描一次。可单独运行 `--locations` 导入全球地点数据。
+
+```bash
+docker compose exec ziwei node scripts/import-readings.mjs --locations
+docker compose exec ziwei node scripts/import-readings.mjs 00-01-01-0-male 00-01-01-1-female
+```
+
+非 Docker 环境去掉命令前的 `docker compose exec ziwei`。命令行默认读取项目根目录 data，不自动加载 .env.local。如果设置了自定义 ZIWEI_DATA_DIR，请同时导出给脚本和服务器。Compose 使用 readings 卷，删除卷会清空导入数据。
+
+脚本从 [Ouranic 最终版](https://github.com/Renhuai123/ziwei-doushu/releases/tag/final-edition) 读取固定校验值的 MANIFEST.json，校验分片 SHA-256，流式解压并另存目标盘的 gzip。单个甲子压缩分片约 640 MB，60 片总计约 38.58 GB，按需使用。提取后可以移除原始 .zst 节省空间，下次导入同片其他盘时需重新下载。离线可将 MANIFEST.json 与对应分片预先放入数据目录。不要把数据目录提交到 Git。
+
+正文遵循默认闰月分半，虚岁按农历年计算。跨甲子按参考年平移带「年」的四位年份。月日时使用 iztro 的命宫位置关联 flow12，年干四化作为盘面叠层单独展示。地点库采用固定标准时区，历史夏令时需自行换成标准时间。日期输入为公历，时辰不详按子时。
+
+## 模型
+
+按需配置 OpenAI 兼容的 Chat Completions 服务。下面的地址仅为示例，换成自己的网关和可用模型。容器中的 localhost 指向容器自身。修改 .env 后再次执行 docker compose up -d。密钥只存服务端，不能写入公开仓库。
+
+```dotenv
+ZIWEI_LLM_BASE_URL=https://gateway.example.com/v1
+ZIWEI_LLM_API_KEY=
+ZIWEI_LLM_MODEL=
+ZIWEI_TOOLS=0
+```
+
+只有主动追问才会把问题和盘面摘要发给模型。单盘保留最近十条消息，切换主题或运限会清空对话。合盘每次按最新表单独立分析。网关支持流式工具调用时可设 ZIWEI_TOOLS=1，让模型查询其他年份、主题或古籍。工具最多三轮。模型回答不保证与官网一致。
+
+## 验证
+
+```bash
+npm run typecheck
+npm test
+# 导入示例盘后，在项目目录运行真实数据集测试
+TEST_FINAL_EDITION=1 node --conditions=react-server --import tsx scripts/regression/self-host.test.ts
+```
+
+本分支参考了 [Ziwei Chat](https://github.com/ziweiknows/ziwei-chat) 的盘面事实与知识分离思路、[太卜](https://github.com/hhszzzz/taibu) 的按需工具方式和 [Ziwei AI Station](https://github.com/wuy97940-ship-it/ziwei-ai-station) 的网关适配方式。新增代码独立编写。此版本不包含商业会员、支付、跨设备账号或官网私有评分。
+
+按需导入的数据来自 Ouranic（[中国站](https://ouranic.cn) / [国际站](https://ouranic.ai)）的紫微斗数全量开源数据集 final-edition，地点含 GeoNames 数据。引擎正文与地点信息采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，使用时保留署名和变更说明。倪海厦《天纪》原话另受授权限制，详见 [DATASET-LICENSE](../DATASET-LICENSE)。
