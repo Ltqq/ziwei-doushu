@@ -196,7 +196,7 @@ export default function HemingPage() {
             紫微合盘
           </h1>
           <p style={{ fontSize: '13px', color: 'var(--tx-3)', lineHeight: 1.6 }}>
-            先在本站对照双方十项盘面。主动追问时才将盘面摘要与问题交给配置的模型。
+            本站计算合盘分、逐项列出依据，并对照十项盘面。评分参考 <a href="https://github.com/dawang20250107/ziweidoushu">紫微研究</a> 的公开规则。主动追问时才将盘面摘要与问题交给配置的模型。
           </p>
         </div>
 

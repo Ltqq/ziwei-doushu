@@ -1,0 +1,137 @@
+// Adapted from dawang20250107/ziweidoushu 947166f, internal/ai/heming_reading.go (MIT, rules/LICENSE).
+import type { ZiweiChart, SiHua } from '../ziwei/types';
+import { BRANCHES } from '../ziwei/constants';
+import { getSiHuaByStem, getLiuNianSiHua, getYearBranchIndex } from '../ziwei/sihua';
+import { major, named } from './rules';
+
+const flyWeight: Record<SiHua, number> = { 禄: 8, 权: 3, 科: 5, 忌: -8 };
+type Entry = { label: string; points: number; detail: string };
+const signed = (n: number) => (n > 0 ? '+' + n : String(n));
+
+export function yearRelation(a: number, b: number): Entry {
+  function hit(name: string, points: number) {
+    return { label: '年支', points, detail: BRANCHES[a] + '与' + BRANCHES[b] + ' · ' + name };
+  }
+  // 同时满足多项时，按参照实现的顺序取第一项，避免重复计分。
+  const dist = Math.abs(a - b);
+  if ((a + b) % 12 === 1) return hit('六合', 12);
+  if (dist && dist % 4 === 0) return hit('同属三合局', 10);
+  if (dist === 6) return hit('六冲', -12);
+  if (
+    dist
+      ? [
+          [0, 3],
+          [2, 5, 8],
+          [1, 10, 7],
+        ].some((g) => g.includes(a) && g.includes(b))
+      : [4, 6, 9, 11].includes(a)
+  )
+    return hit(dist ? '相刑' : '自刑', -8);
+  if ((a + b) % 12 === 7) return hit('相害', -6);
+  return dist ? hit('无特殊关系', 0) : hit('同支', 2);
+}
+
+function projected(src: ZiweiChart, dst: ZiweiChart, dir: string): Entry[] {
+  const marks = getSiHuaByStem(src.lunarInfo.yearStem);
+  const events: Entry[] = [];
+  const targets = [named(dst, '命宫'), named(dst, '夫妻')];
+  for (const kind of Object.keys(marks) as SiHua[]) {
+    const star = marks[kind];
+    const dest = targets.find((p) => p.stars.some((s) => s.name === star));
+    if (dest)
+      events.push({
+        label: dir + '四化',
+        detail: star + '化' + kind + '入' + dest.name + '（' + BRANCHES[dest.branch] + '）',
+        points: flyWeight[kind],
+      });
+  }
+  if (!events.length)
+    events.push({ label: dir + '四化', points: 0, detail: '未直接落入对方命宫或夫妻宫' });
+  const left = named(src, '夫妻'),
+    right = named(dst, '命宫');
+  const shared = major(left).filter((star) => major(right).includes(star));
+  const describe = (p: typeof left) => p.name + (p.isEmpty ? '借' : '坐') + major(p).join('、');
+  events.push({
+    label: dir + '互映',
+    points: shared.length ? 8 : 0,
+    detail:
+      describe(left) +
+      ' / ' +
+      describe(right) +
+      (shared.length ? '，同见' + shared.join('、') : '，无同星'),
+  });
+  return events;
+}
+
+function pulse(chart: ZiweiChart, year: number) {
+  const annual = getYearBranchIndex(year);
+  const luan = (3 - annual + 12) % 12;
+  const { 禄, 忌 } = getLiuNianSiHua(year).transforms;
+  const spouse = named(chart, '夫妻');
+  const reasons: string[] = [];
+  let points = 0;
+  if (spouse.branch === annual) {
+    points += 2;
+    reasons.push('太岁入夫妻');
+  }
+  if ([chart.mingGongBranch, spouse.branch].some((b) => b === luan || b === (luan + 6) % 12)) {
+    points += 2;
+    reasons.push('流鸾喜照命或夫妻');
+  }
+  for (const star of spouse.stars) {
+    if (star.name === 禄) {
+      points++;
+      reasons.push(star.name + '化禄入夫妻');
+    }
+    if (star.name === 忌) {
+      points--;
+      reasons.push(star.name + '化忌入夫妻');
+    }
+  }
+  return { points, reasons };
+}
+
+export function match(a: ZiweiChart, b: ZiweiChart, year: number) {
+  const entries = [
+    yearRelation(a.lunarInfo.yearBranch, b.lunarInfo.yearBranch),
+    ...projected(a, b, '甲→乙'),
+    ...projected(b, a, '乙→甲'),
+  ];
+  const raw = entries.reduce((n, e) => n + e.points, 60);
+  const score = Math.max(20, Math.min(100, raw));
+  const years = Array.from({ length: 10 }, (_, i) => ({
+    year: year + i,
+    a: pulse(a, year + i),
+    b: pulse(b, year + i),
+  })).filter((row) => row.a.points >= 2 && row.b.points >= 2);
+  return { score, raw, entries, years };
+}
+
+export function matchSummary(a: ZiweiChart, b: ZiweiChart, year: number) {
+  const { score, raw, entries, years } = match(a, b, year);
+  const cautions = entries.filter((e) => e.points < 0);
+  const bridge = entries.filter((e) => e.label.endsWith('互映') && e.points > 0).length;
+  const timing = years.map(
+    (row) => row.year + ' 年 · 甲 ' + row.a.reasons.join('、') + '；乙 ' + row.b.reasons.join('、'),
+  );
+  return [
+    '**合盘规则分 ' +
+      score +
+      ' / 100**　' +
+      (bridge === 2 ? '双向互映' : bridge ? '单向互映' : '命宫与夫妻宫无同星互映'),
+    '基准 60 分，年支、双向四化和命宫与夫妻宫互映合计 ' +
+      signed(raw - 60) +
+      ' 分。' +
+      (score !== raw ? '原始 ' + raw + ' 分，限制在 20–100 分。' : '') +
+      '分值只表示本套规则的匹配程度，不能当作感情成功率。',
+    ...entries.map((e) => e.label + '　' + signed(e.points) + '　' + e.detail),
+    cautions.length
+      ? '优先讨论：' +
+        cautions.map((e) => e.detail).join('、') +
+        '。可以分别说出对方哪些做法容易被理解为催促或干涉，约定分歧时的暂停方式。'
+      : '没有触发减分项。可以用一次具体的共同决定，确认彼此对分工、开支和个人空间的期待。',
+    '**双方同时出现关系信号的年份 · ' + year + '–' + (year + 9) + '**',
+    ...(timing.length ? timing : ['十年内没有双方同时达到阈值的年份。这不表示不能建立关系。']),
+    '太岁入夫妻、流鸾喜照命或夫妻各计 2，流禄入夫妻加 1，流忌入夫妻减 1。双方各达到 2 才列出，不计入总分。',
+  ].join('\n');
+}

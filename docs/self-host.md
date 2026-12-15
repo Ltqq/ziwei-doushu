@@ -21,13 +21,13 @@ npm run build -- --webpack
 npm start -- --hostname 127.0.0.1
 ```
 
-## 本地与完整解读
+## 本地规则与公开数据对照
 
-无需模型即可浏览命盘、十三主题研读提示、三方四正、格局和主星古籍节选。十项合盘按同主题主星是否有交集统计，空宫取对宫，不评价关系好坏。知识库的 182 个专题由主星观察角度、主题问题和检索到的古籍组成，不是原作者私有断语库。
+不配置模型、不下载分片，也可以生成十三主题本命、大限与流年断语，查看三方四正、格局、古籍节选和逐层依据。双人合盘列出规则分、每一项加减分、未来十年的共同信号和十项主题对照。算法、来源与测试见[规则说明](./reading-rules.md)。
 
-完整正文按需导入。第一次建议用 1984 年 2 月 2 日 00:00、男、不选地点。页面上的盘键应为 `00-01-01-0-male`。请使用本人盘面显示的盘键，不要把未校正的钟点直接拼入键。
+导入后默认显示公开版正文，可展开「对照本地规则解读」查看同一命盘的两种解释。第一次建议用 1984 年 2 月 2 日 00:00、男、不选地点。页面上的盘键应为 `00-01-01-0-male`。请使用本人盘面显示的盘键，不要把未校正的钟点直接拼入键。
 
-- 网页方式需要设置站点密码和 `ZIWEI_WEB_IMPORT=1`。启动后在研读卡下方展开「导入本盘的完整解读」，点击下载。导入耗时取决于带宽与分片中记录的位置。若反向代理超时，可稍后点击「重新读取」。
+- 网页方式需要设置站点密码和 `ZIWEI_WEB_IMPORT=1`。启动后在本地解读下方展开「导入 Ouranic 公开解读」，点击下载。导入耗时取决于带宽与分片中记录的位置。若反向代理超时，可稍后点击「重新读取」。
 - 命令行方式支持一次输入多张盘键，同一分片只扫描一次。可单独运行 `--locations` 导入全球地点数据。
 
 ```bash
@@ -63,6 +63,6 @@ npm test
 TEST_FINAL_EDITION=1 node --conditions=react-server --import tsx scripts/regression/self-host.test.ts
 ```
 
-本分支参考了 [Ziwei Chat](https://github.com/ziweiknows/ziwei-chat) 的盘面事实与知识分离思路、[太卜](https://github.com/hhszzzz/taibu) 的按需工具方式和 [Ziwei AI Station](https://github.com/wuy97940-ship-it/ziwei-ai-station) 的网关适配方式。新增代码独立编写。此版本不包含商业会员、支付、跨设备账号或官网私有评分。
+本分支参考了 [Ziwei Chat](https://github.com/ziweiknows/ziwei-chat) 的盘面事实与知识分离思路、[太卜](https://github.com/hhszzzz/taibu) 的按需工具方式和 [Ziwei AI Station](https://github.com/wuy97940-ship-it/ziwei-ai-station) 的网关适配方式。主星宫义、四化、双星和合盘算法改编自[紫微研究](https://github.com/dawang20250107/ziweidoushu)，保留 [MIT 声明](../lib/reading/rules/LICENSE)。此版本不包含商业会员、支付、跨设备账号或官网私有评分。
 
 按需导入的数据来自 Ouranic（[中国站](https://ouranic.cn) / [国际站](https://ouranic.ai)）的紫微斗数全量开源数据集 final-edition，地点含 GeoNames 数据。引擎正文与地点信息采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，使用时保留署名和变更说明。倪海厦《天纪》原话另受授权限制，详见 [DATASET-LICENSE](../DATASET-LICENSE)。

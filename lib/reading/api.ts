@@ -206,7 +206,7 @@ export async function handle(req: Request, mode: 'reading' | 'interpret' | 'hemi
       req,
       {
         ...facts(chart),
-        阅读: reading,
+        阅读: { ...reading, local: reading.imported ? reading.local.text : undefined },
         焦点: String(s.focus ?? '').slice(0, 60),
         日期: s.date,
         时支: s.hour,

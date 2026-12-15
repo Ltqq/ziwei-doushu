@@ -135,6 +135,31 @@ export default function InsightPanel({
               </section>
             )}
             <Article text={reading.text} />
+            {reading.imported && reading.text !== reading.local.text && (
+              <details>
+                <summary>对照本地规则解读</summary>
+                <Article text={reading.local.text} />
+              </details>
+            )}
+            <details>
+              <summary>本地判断依据 · {reading.local.layers.length} 层</summary>
+              {reading.local.layers.map((layer) => (
+                <section key={layer.name}>
+                  <strong>
+                    {layer.name} · {layer.palace} · {layer.tone}
+                  </strong>
+                  {layer.findings.map((f, i) => (
+                    <p key={i}>
+                      {f.where} · {f.rule} · {f.detail}
+                    </p>
+                  ))}
+                </section>
+              ))}
+              <p>
+                主星宫义与四化参考 <a href="https://github.com/dawang20250107/ziweidoushu">紫微研究</a>
+                。传统文化解读仅供参考。
+              </p>
+            </details>
             <details open>
               <summary>三方四正</summary>
               {reading.lines.map((x) => (
@@ -167,7 +192,7 @@ export default function InsightPanel({
               </p>
             ) : (
               <details>
-                <summary>导入本盘的完整解读</summary>
+                <summary>导入 Ouranic 公开解读</summary>
                 {reading.webImport && (
                   <button disabled={importing} onClick={importReading}>
                     {importing ? '正在导入，请稍候…' : '从 GitHub 下载分片并导入本盘（约 640 MB）'}

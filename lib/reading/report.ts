@@ -5,9 +5,11 @@ import { join } from 'node:path';
 import { astro } from 'iztro';
 import { Solar } from 'lunar-javascript';
 import { generateChart } from '../ziwei/algorithm';
-import { GUIDE, STAR_LENS, TOPIC_LABEL, TOPIC_PALACE_NAME, type TopicKey } from '../ziwei/db-analysis';
+import { GUIDE, TOPIC_LABEL, TOPIC_PALACE_NAME, type TopicKey } from '../ziwei/db-analysis';
 import { BRANCHES } from '../ziwei/constants';
-import { getDaXianSiHua, getLiuNianSiHua } from '../ziwei/sihua';
+import { derive, major, smallLimit, starText } from './rules';
+import { matchSummary } from './match';
+import { getYearBranchIndex, getDaXianSiHua, getLiuNianSiHua } from '../ziwei/sihua';
 import { getDaXianIndexForYear } from '../ziwei/yunxian-context';
 import { detectPatterns } from '../ziwei/patterns';
 import { searchClassics } from '../classics';
@@ -80,11 +82,6 @@ async function loadRecord(chart: ZiweiChart, key: string) {
   }
 }
 
-function major(p: Palace) {
-  return p.isEmpty
-    ? (p.borrowedStars ?? [])
-    : p.stars.filter((s) => s.type === 'major').map((s) => s.name);
-}
 function palaceLine(p: Palace) {
   const stars = p.stars.filter(
     (s) => s.type === 'major' || s.siHua || s.type === 'sha' || s.type === 'lucky',
@@ -152,7 +149,11 @@ function shortPeriods(chart: ZiweiChart, s: Selection, data: RecordV32 | null) {
     const branch = (period.index + 2) % 12;
     const p = chart.palaces.find((p) => p.branch === branch)!;
     return (
-      period.name + ' · ' + palaceLine(p) + '\n' + (data?.flow12.find((f) => f.b === branch)?.note ?? '')
+      period.name +
+      ' · ' +
+      palaceLine(p) +
+      '\n' +
+      (data?.flow12.find((f) => f.b === branch)?.note ?? starText(p))
     );
   });
 }
@@ -199,7 +200,10 @@ export async function report(c: ZiweiChart, s: Selection) {
         : s.year +
           ' 年 · 虚岁 ' +
           age +
-          (annual ? ' · 小限 ' + annual.palace + ' / 太岁 ' + annual.taisuiPalace : '');
+          ' · 小限 ' +
+          smallLimit(c, age).name +
+          ' / 太岁 ' +
+          c.palaces.find((q) => q.branch === getYearBranchIndex(s.year))!.name;
   const sources = major(p).flatMap((star) =>
     searchClassics(star, 1).map(
       (h) =>
@@ -219,11 +223,7 @@ export async function report(c: ZiweiChart, s: Selection) {
   const shift = anchor ? c.lunarInfo.lunarYear - Number(anchor) : 0;
   const adjust = (value: string) =>
     value.replace(/\b(\d{4})(?=\s*年)/g, (_, y) => String(Number(y) + shift));
-  const local = [
-    GUIDE[s.topic],
-    ...major(p).map((star) => star + ' · ' + STAR_LENS[star]),
-    mode === 'mingpan' ? '' : title + '，对照下列运限四化与本命三方四正，观察哪些宫位同时受到引动。',
-  ].join('\n\n');
+  const local = derive(c, s);
   return {
     key,
     title,
@@ -233,8 +233,9 @@ export async function report(c: ZiweiChart, s: Selection) {
     sources,
     periods: shortPeriods(c, s, data),
     imported: !!data,
-    source: text ? 'Ouranic · final-edition v3.2' : '本地研读卡',
-    text: text ? adjust(text) : local,
+    source: text ? 'Ouranic · final-edition v3.2' : '本地规则解读',
+    local,
+    text: text ? adjust(text) : local.text,
     patterns: detectPatterns(c).map((p) => p.name + ' · ' + p.description),
     related:
       mode === 'mingpan'
@@ -262,9 +263,7 @@ export function compare(a: ZiweiChart, b: ZiweiChart) {
   const rows = topics.map((topic) => {
     const [left, right] = [a, b].map((c) => c.palaces.find((p) => p.name === TOPIC_PALACE_NAME[topic])!);
     const common = major(left).filter((star) => major(right).includes(star));
-    const lenses = [...new Set([...major(left), ...major(right)])].map(
-      (star) => star + ' · ' + STAR_LENS[star],
-    );
+    const lenses = ['甲方解读 · ' + starText(left), '乙方解读 · ' + starText(right)];
     return {
       shared: common.length > 0,
       text:
@@ -291,6 +290,8 @@ export function compare(a: ZiweiChart, b: ZiweiChart) {
     );
   });
   return (
+    matchSummary(a, b, a.lunarInfo.lunarYear + a.currentAge - 1) +
+    '\n\n' +
     '十项主星对照 · ' +
     rows.filter((r) => r.shared).length +
     '/10 项有同星（含借星）。此数仅统计重合，不代表关系好坏。\n' +

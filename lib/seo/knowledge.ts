@@ -6,6 +6,7 @@
  */
 
 import { searchClassics } from '@/lib/classics';
+import { starReading } from '@/lib/reading/rules';
 import { GUIDE, STAR_LENS } from '@/lib/ziwei/db-analysis';
 import type { TopicKey } from '@/lib/ziwei/db-analysis';
 import { TOPIC_PALACE_NAME, TOPIC_LABEL } from '@/lib/ziwei/db-analysis';
@@ -68,7 +69,7 @@ export function getKnowledge(star: string, topic: TopicKey): KnowledgeData {
   const quote = hit ? '《' + hit.bookTitle + '》' + hit.chapterTitle + ' · ' + hit.paragraphId + '（主星索引，节选）\n' + hit.snippet.replace(/<\/?mark>/g, '') : '';
   const parsed = {
     dingdiao: star + ' · ' + STAR_LENS[star],
-    lundian: GUIDE[topic] + ' 将这个问题与「' + STAR_LENS[star] + '」联系起来，再对照自己遇到的具体情形。',
+    lundian: starReading(star,palace) + '。' + GUIDE[topic],
     yiju: '先看' + key + '宫内' + star + '的亮度、同宫星和生年四化，再对照对宫与两处三合宫。单颗星只能提供观察角度。',
     chuchu: quote, hasMarkers: true, raw: '',
   };
