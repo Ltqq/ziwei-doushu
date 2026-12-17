@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import { TOPIC_LABEL, type TopicKey } from '@/lib/ziwei/db-analysis';
 import type { Selection, Reading } from '@/lib/reading/report';
+import { saveSnapshot } from './StudyTools';
 import { events } from '@/lib/reading/events';
 
 function Article({ text }: { text: string }) {
@@ -27,8 +28,10 @@ export default function InsightPanel({
   const [importing, setImporting] = useState(false);
   const [refresh, reload] = useState(0);
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState('');
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
+  const [traces, setTraces] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -84,6 +87,7 @@ export default function InsightPanel({
     active.current = controller;
     setMessages(next);
     setInput('');
+    setTraces([]);
     setBusy(true);
     setError('');
     try {
@@ -96,6 +100,10 @@ export default function InsightPanel({
       if (!res.ok || !res.body) throw Error((await res.json()).error);
       let answer = '';
       for await (const chunk of events(res.body)) {
+        if (chunk.trace) {
+          setTraces((x) => [...x, chunk.trace]);
+          continue;
+        }
         answer += chunk.delta.text;
         setMessages([...next, { role: 'assistant', content: answer }]);
       }
@@ -125,6 +133,31 @@ export default function InsightPanel({
               {reading.topic}
               {selection.focus ? ' / ' + selection.focus : ''}
             </h2>
+            <div className="no-print">
+              <button
+                disabled={busy}
+                onClick={() => {
+                  try {
+                    saveSnapshot(
+                      chart,
+                      reading.topic + ' · ' + reading.title,
+                      [
+                        reading.source,
+                        reading.text,
+                        ...reading.periods,
+                        ...messages.map((m) => (m.role === 'user' ? '问' : '答') + ' · ' + m.content),
+                      ].join('\n\n'),
+                    );
+                    setSaved('已存入本机档案');
+                  } catch {
+                    setSaved('浏览器存储不可用或空间不足');
+                  }
+                }}
+              >
+                保存本次解读
+              </button>{' '}
+              {saved}
+            </div>
             {reading.overlay && <p>叠盘四化 · {reading.overlay}</p>}
             {reading.periods.length > 0 && (
               <section>
@@ -227,10 +260,17 @@ export default function InsightPanel({
               >
                 AI 深度解读
               </button>
-              <button disabled={busy} onClick={() => setMessages([])}>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setMessages([]);
+                  setTraces([]);
+                }}
+              >
                 清空对话
               </button>
             </nav>
+            {traces.length > 0 && <p>本轮查阅 · {traces.join(' / ')}</p>}
             <form
               className="flex gap-2"
               onSubmit={(e) => {

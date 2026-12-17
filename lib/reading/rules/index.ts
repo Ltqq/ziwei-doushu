@@ -1,3 +1,4 @@
+import { synthesize } from './synthesis';
 import type { Palace, ZiweiChart, Star, SiHua } from '../../ziwei/types';
 import { BRANCHES } from '../../ziwei/constants';
 import { SCHOOL_AX } from '../../ziwei/school-tables.generated';
@@ -201,14 +202,16 @@ export function derive(
   const [chance, friction, action] = topics[s.topic];
   const title = TOPIC_LABEL[s.topic];
   const intro = p.isEmpty ? '为空宫，借对宫' + label(natal.positions[1]) + '的' : '坐';
+  const synthesis = synthesize(s.topic, p, friction, natal);
   const text = [
     '**【' + title + ' · ' + natal.tone + '】**',
+    synthesis,
     label(p) +
       intro +
       natal.primary.map(show).join('、') +
       '。' +
       (natal.help.length ? '有利的一面在于' + chance + '。' : '可以从' + chance + '入手。') +
-      (natal.risk.length ? '需要留意' + friction + '。' : ''),
+      (natal.risk.length && !synthesis.includes(friction) ? '需要留意' + friction + '。' : ''),
     '**【主星与宫位】**',
     starText(p),
   ];
@@ -229,8 +232,8 @@ export function derive(
         (q, i) => (i ? '三合' : '对宫') + label(q) + (q.isEmpty ? '空宫借' : '坐') + major(q).join('、'),
       )
       .join('；') + '。',
-    (support ? '助力见于' + support + '。' : '') +
-      (tension ? '阻力见于' + tension + '。' : '') +
+    (support && !synthesis.includes(support) ? '助力见于' + support + '。' : '') +
+      (tension && !synthesis.includes(tension) ? '阻力见于' + tension + '。' : '') +
       (natal.ji.length ? '化忌单独列出，吉曜不能直接抵消。' : ''),
   );
   for (const f of natal.findings.filter((f) => f.rule.startsWith('生年')))
@@ -272,26 +275,27 @@ export function derive(
       });
     }
     const direct = overlay.filter((f) => f.where === label(p));
-    const conclusion = direct.length
-      ? scope +
-        '四化直接落入' +
-        label(p) +
-        '，' +
-        (direct.some((f) => f.rule.endsWith('忌')) ? '需留意' + friction : '可着重' + chance) +
-        '。'
-      : link
-        ? ''
-        : '就' + title + '而言，仍以本命为主，' + scope + '只作背景参考。';
+    const adverse = direct.some((f) => f.rule.endsWith('忌'));
+    const helpful = direct.some((f) => !f.rule.endsWith('忌'));
+    const mixed = (adverse && (helpful || a.help.length > 0)) || (helpful && a.risk.length > 0);
+    const tone = mixed ? '助力与阻力并见' : adverse ? '先看化忌' : helpful ? '有助力' : a.tone;
+    const conclusion = mixed
+      ? scope + '与本命合看，仍可' + chance + '，但要防止' + friction + '。两种信号分别对应机会和约束。'
+      : direct.length
+        ? scope +
+          '四化直接落入' +
+          label(p) +
+          '，' +
+          (adverse ? '需留意' + friction : '可着重' + chance) +
+          '。'
+        : link
+          ? (a.risk.length ? '特别留意' + friction : '可把重点放在' + chance) + '。'
+          : '就' + title + '而言，仍以本命为主，' + scope + '只作背景参考。';
     const context = link
-      ? name +
-        link +
-        label(p) +
-        '，' +
-        (a.risk.length ? '特别留意' + friction : '可把重点放在' + chance) +
-        '。'
+      ? name + link + label(p) + '。'
       : '运限所在宫与' + label(p) + '没有直接会照，另看四化落点。';
     text.push(
-      '**【' + name + ' · ' + a.tone + '】**',
+      '**【' + name + ' · ' + tone + '】**',
       '落本命' +
         label(q) +
         '，' +
@@ -303,7 +307,7 @@ export function derive(
     );
     if (overlay.length) text.push(...overlay.map((f) => f.detail));
     else text.push(scope + '四化没有落在' + label(p) + '的三方四正。');
-    layers.push({ name, palace: q.name, tone: a.tone, findings: [...a.findings, ...overlay] });
+    layers.push({ name, palace: q.name, tone, findings: [...a.findings, ...overlay] });
   }
   if (s.view !== 'mingpan') {
     if (dx) {

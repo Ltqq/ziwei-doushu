@@ -1,3 +1,4 @@
+import { getLiuYueSiHua, getLiuRiSiHua, getLiuShiSiHua, getYearStemIndex } from '../ziwei/sihua';
 import { readFile } from 'node:fs/promises';
 import { gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
@@ -8,7 +9,7 @@ import { generateChart } from '../ziwei/algorithm';
 import { GUIDE, TOPIC_LABEL, TOPIC_PALACE_NAME, type TopicKey } from '../ziwei/db-analysis';
 import { BRANCHES } from '../ziwei/constants';
 import { derive, major, smallLimit, starText } from './rules';
-import { matchSummary } from './match';
+import { dimensionSummary, matchSummary } from './match';
 import { getYearBranchIndex, getDaXianSiHua, getLiuNianSiHua } from '../ziwei/sihua';
 import { getDaXianIndexForYear } from '../ziwei/yunxian-context';
 import { detectPatterns } from '../ziwei/patterns';
@@ -144,7 +145,20 @@ function shortPeriods(chart: ZiweiChart, s: Selection, data: RecordV32 | null) {
       'zh-CN',
     )
     .horoscope(s.date, s.hour);
-  return [h.monthly, h.daily, h.hourly].map((period) => {
+  const lunar = Solar.fromYmd(y, m, d).getLunar();
+  const month = Math.abs(lunar.getMonth()),
+    leap = lunar.getMonth() < 0;
+  const daily = getLiuRiSiHua(s.year, month, lunar.getDay(), leap);
+  const marks = [
+    getLiuYueSiHua(getYearStemIndex(s.year), month, {
+      isLeapMonth: leap,
+      liuriDay: lunar.getDay(),
+      nextYearStem: getYearStemIndex(s.year + 1),
+    }),
+    daily,
+    daily && getLiuShiSiHua(daily.stemIndex, s.hour),
+  ];
+  return [h.monthly, h.daily, h.hourly].map((period, i) => {
     // iztro 的宫序从寅开始，分片以子为 0。
     const branch = (period.index + 2) % 12;
     const p = chart.palaces.find((p) => p.branch === branch)!;
@@ -153,7 +167,20 @@ function shortPeriods(chart: ZiweiChart, s: Selection, data: RecordV32 | null) {
       ' · ' +
       palaceLine(p) +
       '\n' +
-      (data?.flow12.find((f) => f.b === branch)?.note ?? starText(p))
+      (data?.flow12.find((f) => f.b === branch)?.note ?? starText(p)) +
+      (marks[i]
+        ? '\n本地叠盘 · ' +
+          Object.entries(marks[i].transforms)
+            .map(
+              ([kind, star]) =>
+                star +
+                '化' +
+                kind +
+                '入' +
+                chart.palaces.find((q) => q.stars.some((t) => t.name === star))!.name,
+            )
+            .join('、')
+        : '')
     );
   });
 }
@@ -291,6 +318,8 @@ export function compare(a: ZiweiChart, b: ZiweiChart) {
   });
   return (
     matchSummary(a, b, a.lunarInfo.lunarYear + a.currentAge - 1) +
+    '\n\n' +
+    dimensionSummary(a, b) +
     '\n\n' +
     '十项主星对照 · ' +
     rows.filter((r) => r.shared).length +

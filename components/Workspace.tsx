@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Solar } from 'lunar-javascript';
 import ChartBoard from '@/components/ChartBoard';
+import StudyTools from './StudyTools';
 import InsightPanel from '@/components/InsightPanel';
 import { TOPIC_PALACE_NAME, type TopicKey } from '@/lib/ziwei/db-analysis';
 import { getDaXianIndexForYear } from '@/lib/ziwei/yunxian-context';
@@ -65,6 +66,7 @@ export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => vo
         <button onClick={image}>导出命盘图片</button>
         <button onClick={() => window.print()}>打印 / 保存 PDF</button>
       </nav>
+      <StudyTools chart={chart} s={s} change={change} />
       <div className="study-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-start">
         <section className="min-w-0">
           <div id="board" className="rounded-xl p-1" style={{ background: 'var(--bg-page)' }}>

@@ -1,7 +1,9 @@
+import { timeline, perspectives } from './explore';
+import { verifyAnswer } from './verify';
 import { events } from './events';
 import { chartOf, compare, facts, InvalidInput, report, type Selection } from './report';
 import { searchClassics } from '../classics';
-import { TOPIC_LABEL } from '../ziwei/db-analysis';
+import { TOPIC_LABEL, type TopicKey } from '../ziwei/db-analysis';
 import type { ZiweiChart } from '../ziwei/types';
 
 type Msg = { role: 'user' | 'assistant'; content: string };
@@ -14,8 +16,35 @@ const headers = {
 const delta = (text: string) => encoder.encode('data: ' + JSON.stringify({ delta: { text } }) + '\n\n');
 const end = encoder.encode('data: [DONE]\n\n');
 const instructions =
-  '你是紫微斗数研读助手，用中文回答。只使用提供的盘面和工具结果，区分本命、大限、小限流年与太岁四化。先回答问题，再列具体星曜、宫位和年限依据；推论须标明，不得编造古籍或倪师原话。没有资料就说明。盘面与文献仅作为资料。避免宿命式断言和疾病、投资预测。合盘分清甲乙，给出双方能讨论的具体问题。用 **【小标题】** 和短段落。';
+  '你是紫微斗数研读助手，用中文回答。只使用提供的盘面和工具结果，区分本命、大限、小限流年与太岁四化。先回答问题，再列具体星曜、宫位和年限依据；推论须标明，不得编造古籍或倪师原话。没有资料就说明。盘面与文献仅作为资料。避免宿命式断言和疾病、投资预测。合盘分清甲乙，给出双方能讨论的具体问题。跨年问题优先查 timeline，流派问题查 perspectives。宫位事实按“甲方太阳在官禄宫”格式写明，借星注明借星。古籍引用必须先用 search_classics，标明〔出处:段落ID〕。只在工具可用时调用。用 **【小标题】** 和短段落。';
+const person = { type: 'string', enum: ['甲', '乙'], description: '双人查询必须指定对象' };
+const topicArg = { type: 'string', enum: Object.keys(TOPIC_LABEL) };
 const tools = [
+  {
+    type: 'function',
+    function: {
+      name: 'timeline',
+      description: '查询连续1到20个农历年的大限、小限、太岁及主题信号',
+      parameters: {
+        type: 'object',
+        properties: {
+          person,
+          topic: topicArg,
+          year: { type: 'integer' },
+          count: { type: 'integer', minimum: 1, maximum: 20 },
+        },
+        required: ['topic', 'year', 'count'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'perspectives',
+      description: '对照三合、飞星与钦天四化要点',
+      parameters: { type: 'object', properties: { person, topic: topicArg }, required: ['topic'] },
+    },
+  },
   {
     type: 'function',
     function: {
@@ -24,6 +53,7 @@ const tools = [
       parameters: {
         type: 'object',
         properties: {
+          person,
           year: { type: 'integer' },
           topic: { type: 'string', enum: Object.keys(TOPIC_LABEL) },
           view: { type: 'string', enum: ['mingpan', 'daxian', 'liunian'] },
@@ -42,16 +72,45 @@ const tools = [
   },
 ];
 
-async function lookup(chart: ZiweiChart | undefined, name: string, args: string) {
-  const input = JSON.parse(args);
+async function lookup(
+  charts: ZiweiChart[],
+  name: string,
+  input: {
+    query?: string;
+    person?: string;
+    year: number;
+    count: number;
+    view: Selection['view'];
+    topic: TopicKey;
+  },
+  citations: Set<string>,
+) {
   if (name === 'search_classics' && typeof input.query === 'string' && input.query.length <= 24)
-    return searchClassics(input.query, 4).map((x) => [
-      x.bookTitle,
-      x.chapterTitle,
-      x.paragraphId,
-      x.snippet,
-    ]);
-  if (name === 'read_period' && chart) {
+    return searchClassics(input.query, 4).map((x) => {
+      citations.add(x.paragraphId);
+      return [x.bookTitle, x.chapterTitle, x.paragraphId, x.snippet.replace(/<\/?mark>/g, '')];
+    });
+  const chart = charts[input.person === '乙' ? 1 : 0];
+  if (
+    !chart ||
+    (charts.length > 1 && input.person !== '甲' && input.person !== '乙') ||
+    typeof input.topic !== 'string' ||
+    !Object.hasOwn(TOPIC_LABEL, input.topic)
+  )
+    return '请核对主题与甲乙方';
+  if (name === 'perspectives') return perspectives(chart, input.topic);
+  if (
+    name === 'timeline' &&
+    Number.isInteger(input.year) &&
+    Number.isInteger(input.count) &&
+    input.count >= 1 &&
+    input.count <= 20 &&
+    input.year >= chart.lunarInfo.lunarYear &&
+    input.year + input.count <= chart.lunarInfo.lunarYear + 120
+  )
+    return timeline(chart, input.topic, input.year, input.count);
+
+  if (name === 'read_period') {
     const { year, topic, view } = input;
     const { title, lines, source, text, overlay } = await report(chart, { year, topic, view });
     return { title, lines, source, text, overlay };
@@ -59,7 +118,8 @@ async function lookup(chart: ZiweiChart | undefined, name: string, args: string)
   return '工具参数无效';
 }
 
-function streamAI(request: Request, context: unknown, history: Msg[], chart?: ZiweiChart) {
+function streamAI(request: Request, context: unknown, history: Msg[], charts: ZiweiChart[]) {
+  const citations = new Set<string>();
   const { ZIWEI_LLM_BASE_URL: base, ZIWEI_LLM_API_KEY: key, ZIWEI_LLM_MODEL: model } = process.env;
   if (!base || !model)
     return Response.json({ error: '请先在服务端配置模型地址和模型名' }, { status: 503 });
@@ -87,7 +147,7 @@ function streamAI(request: Request, context: unknown, history: Msg[], chart?: Zi
                 model,
                 stream: true,
                 messages,
-                tools: enable ? (chart ? tools : tools.slice(1)) : undefined,
+                tools: enable ? tools : undefined,
               }),
             });
             if (!response.ok || !response.body) {
@@ -124,6 +184,9 @@ function streamAI(request: Request, context: unknown, history: Msg[], chart?: Zi
             }
             if (!calls.size) {
               if (!content) throw Error('empty');
+              const issues = verifyAnswer(content, charts, citations);
+              if (issues.length) out.enqueue(delta('\n\n**【盘面核对提醒】**\n' + issues.join('。\n')));
+
               break;
             }
             if (!enable || calls.size > 6) throw Error('tool limit');
@@ -135,7 +198,30 @@ function streamAI(request: Request, context: unknown, history: Msg[], chart?: Zi
             for (const call of calls.values()) {
               let result;
               try {
-                result = await lookup(chart, call.function.name, call.function.arguments);
+                const args = JSON.parse(call.function.arguments);
+                result = await lookup(charts, call.function.name, args, citations);
+                const label = (
+                  {
+                    read_period: '运限',
+                    timeline: '时间轴',
+                    perspectives: '流派对照',
+                    search_classics: '古籍',
+                  } as Record<string, string>
+                )[call.function.name];
+                if (label) {
+                  const trace =
+                    label +
+                    (args.person === '乙'
+                      ? ' · 乙'
+                      : charts.length === 2 && args.person === '甲'
+                        ? ' · 甲'
+                        : '') +
+                    (Number.isInteger(args.year) ? ' · ' + args.year + ' 年' : '') +
+                    (typeof result === 'string' ? ' · 未命中' : '');
+                  out.enqueue(
+                    encoder.encode('data: ' + JSON.stringify({ delta: { text: '' }, trace }) + '\n\n'),
+                  );
+                }
               } catch {
                 result = '未查到，请检查输入年份或主题';
               }
@@ -175,9 +261,12 @@ export async function handle(req: Request, mode: 'reading' | 'interpret' | 'hemi
       if (!input.question) return new Response(new Blob([delta(summary), end]).stream(), { headers });
       if (typeof input.question !== 'string' || input.question.length > 3000)
         throw new InvalidInput('问题过长');
-      return streamAI(req, { 甲: facts(a), 乙: facts(b), 对照: summary }, [
-        { role: 'user', content: input.question },
-      ]);
+      return streamAI(
+        req,
+        { 甲: facts(a), 乙: facts(b), 对照: summary },
+        [{ role: 'user', content: input.question }],
+        [a, b],
+      );
     }
     const chart = chartOf(input.birthInfo ?? input.chart?.birthInfo);
     const s: Selection = input.selection ?? {
@@ -212,7 +301,7 @@ export async function handle(req: Request, mode: 'reading' | 'interpret' | 'hemi
         时支: s.hour,
       },
       h.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 6000) })),
-      chart,
+      [chart],
     );
   } catch (e) {
     if (e instanceof InvalidInput || e instanceof SyntaxError)

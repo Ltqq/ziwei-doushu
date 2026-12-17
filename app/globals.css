@@ -467,3 +467,31 @@ body {
 .study nav button:disabled,.study button:disabled {opacity:.55;cursor:default}
 [data-theme=dark] .study input[type=date]{color-scheme:dark}
 @media (max-width:560px){.study .topics{padding:8px}.study .topics button{padding:4px 5px}}
+
+.explore {margin:0 0 15px}
+.explore .toolbox {padding:clamp(12px,2vw,24px);border:1px solid var(--bdr-med);border-radius:14px;background:var(--bg-card);overflow-wrap:anywhere}
+.study .explore button[aria-pressed=true],.year-strip button:hover {background:var(--ac-bg);color:var(--ac);border-color:var(--ac)}
+.explore input,.year-strip button {max-width:100%;border:1px solid var(--bdr-med);background:var(--bg-page);color:var(--tx-1);border-radius:8px;padding:8px}
+.explore input[type=number]{width:100px}
+.year-strip{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin:14px 0}
+.year-strip button {display:grid;gap:3px;justify-items:center;font-variant-numeric:tabular-nums}
+.year-strip span{font-size:11px;color:var(--tx-2)}
+.year-strip span:last-child{color:var(--ac);font-size:8px}
+.school-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.school-grid section{border-top:2px solid var(--ac)}
+.folio{max-width:760px;margin:auto;font-family:'Songti SC',SimSun,serif}
+.folio>section{padding:25px 0;border-top:1px solid var(--ac)}
+.folio small{color:var(--ac);letter-spacing:.15em}
+.folio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.folio p{white-space:pre-line}
+@media(max-width:760px){.year-strip{grid-template-columns:repeat(5,minmax(0,1fr))}.school-grid,.folio-grid{grid-template-columns:1fr}}
+@media print{
+ @page{size:A4;margin:16mm 17mm}
+ .study:has(.folio) .study-grid,.explore:not(:has(.folio)){display:none!important}
+ .study:has(.folio),.explore .toolbox{padding:0;border:0}
+ .folio>section{break-before:page;padding:5mm 0 0}
+ .folio>section:first-child{break-before:auto}
+ .folio h3{break-after:avoid;font-size:11pt;margin:3mm 0 1mm}
+ .folio p{font-size:10pt;line-height:1.55;margin:1.5mm 0;orphans:2;widows:2}
+ .folio-grid{grid-template-columns:1fr 1fr}
+}

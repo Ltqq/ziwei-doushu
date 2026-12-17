@@ -135,3 +135,58 @@ export function matchSummary(a: ZiweiChart, b: ZiweiChart, year: number) {
     '太岁入夫妻、流鸾喜照命或夫妻各计 2，流禄入夫妻加 1，流忌入夫妻减 1。双方各达到 2 才列出，不计入总分。',
   ].join('\n');
 }
+
+// 额外维度不改变经过 Go 样本验证的总分。
+export function dimensions(a: ZiweiChart, b: ZiweiChart) {
+  const domains = [
+    ['性格', '命宫', '各自写下做重大决定前需要哪些信息。'],
+    ['亲密关系', '夫妻', '分别说出希望对方主动做的一件事。'],
+    ['沟通', '福德', '意见不合时，先听感受还是先找方案？'],
+    ['共同财务', '财帛', '约定多大金额的支出需要两人确认。'],
+    ['家庭分工', '田宅', '把长期家务、临时事务和独处时间分别安排。'],
+  ];
+  return domains.map(([name, palace, question]) => {
+    const [left, right] = [a, b].map((c) => named(c, palace));
+    const common = major(left).filter((x) => major(right).includes(x));
+    function incoming(src: ZiweiChart, dst: typeof left, dir: string) {
+      return Object.entries(getSiHuaByStem(src.lunarInfo.yearStem))
+        .filter(([, star]) => dst.stars.some((x) => x.name === star))
+        .map(([mark, star]) => dir + star + '化' + mark);
+    }
+    const marks = [...incoming(a, right, '甲→乙 '), ...incoming(b, left, '乙→甲 ')];
+    const caution = marks.some((m) => m.endsWith('忌'));
+    const help = marks.some((m) => m.endsWith('禄') || m.endsWith('科'));
+    const emphasis = caution
+      ? help
+        ? '既有支持也有牵制，先谈清边界'
+        : '先核对各自的顾虑'
+      : marks.some((m) => m.endsWith('权'))
+        ? '先商量决定权'
+        : common.length
+          ? '有相似习惯，也要确认双方分工'
+          : help
+            ? '可从互相支持入手'
+            : '了解彼此习惯';
+    return { name, palace, common, marks, emphasis, question };
+  });
+}
+export function dimensionSummary(a: ZiweiChart, b: ZiweiChart) {
+  return [
+    '**五个相处维度 · 单独观察，不重复计分**',
+    ...dimensions(a, b).map(
+      (d) =>
+        '**' +
+        d.name +
+        ' · ' +
+        d.emphasis +
+        '**\n' +
+        d.palace +
+        ' · ' +
+        (d.common.length ? '同见' + d.common.join('、') : '主星不同') +
+        ' · ' +
+        (d.marks.join('、') || '双方生年四化均未直入对方此宫') +
+        '。' +
+        d.question,
+    ),
+  ].join('\n');
+}
