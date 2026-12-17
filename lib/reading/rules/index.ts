@@ -1,3 +1,4 @@
+import { associations, synthesisEvidence } from './evidence';
 import { synthesize } from './synthesis';
 import type { Palace, ZiweiChart, Star, SiHua } from '../../ziwei/types';
 import { BRANCHES } from '../../ziwei/constants';
@@ -203,17 +204,20 @@ export function derive(
   const title = TOPIC_LABEL[s.topic];
   const intro = p.isEmpty ? '为空宫，借对宫' + label(natal.positions[1]) + '的' : '坐';
   const synthesis = synthesize(s.topic, p, friction, natal);
+  const links = synthesisEvidence(p, natal.positions, natal.primary);
+  const research = associations(p, natal.primary, s.topic);
   const text = [
     '**【' + title + ' · ' + natal.tone + '】**',
     synthesis,
+    '**【主星与宫位】**',
+    starText(p),
+    ...links.slice(0, 2),
     label(p) +
       intro +
       natal.primary.map(show).join('、') +
       '。' +
       (natal.help.length ? '有利的一面在于' + chance + '。' : '可以从' + chance + '入手。') +
       (natal.risk.length && !synthesis.includes(friction) ? '需要留意' + friction + '。' : ''),
-    '**【主星与宫位】**',
-    starText(p),
   ];
   if (natal.bright.length || natal.dim.length)
     text.push(
@@ -341,6 +345,28 @@ export function derive(
             : ''),
       );
   }
+  if (s.view === 'liunian' && layers.length === 3) {
+    const influences = layers
+      .slice(1)
+      .map((l) => l.findings.filter((f) => f.where === label(p) && /^(大限|流年)化/.test(f.rule)));
+    const [long, short] = influences;
+    if (long.length || short.length) {
+      const adverse = (f: Finding) => f.rule.endsWith('忌');
+      const detail =
+        long.length && short.length
+          ? long.some(adverse) !== short.some(adverse)
+            ? short.some(adverse)
+              ? '大限提供了条件，今年却有化忌直接入宫。把长期方向和今年能承受的成本拆开评估。'
+              : '大限有化忌，今年出现了可用条件。可以先验证一个小目标，再判断长期限制是否真的解除。'
+            : long.some(adverse)
+              ? '大限与流年都见化忌。两层提示指向同一主题，先核实限制是否持续，不作两次扣减。'
+              : '大限与流年均有四化引动，适合把长期目标拆成今年可检验的进展。'
+          : short.length
+            ? '变化集中在今年，暂不将它外推到整个大限。'
+            : '信号主要在大限层，今年没有同宫的流年四化加重或改变方向。';
+      text.push('**【十年与当年合看】**', detail);
+    }
+  }
   text.push('**【实际建议】**', action);
-  return { text: text.filter(Boolean).join('\n\n').replaceAll('。。', '。'), layers };
+  return { text: text.filter(Boolean).join('\n\n').replaceAll('。。', '。'), layers, research };
 }

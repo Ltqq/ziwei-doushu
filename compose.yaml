@@ -7,11 +7,19 @@ services:
       ZIWEI_LLM_BASE_URL: ${ZIWEI_LLM_BASE_URL:-}
       ZIWEI_LLM_API_KEY: ${ZIWEI_LLM_API_KEY:-}
       ZIWEI_LLM_MODEL: ${ZIWEI_LLM_MODEL:-}
+      ZIWEI_REVIEW_MODEL: ${ZIWEI_REVIEW_MODEL:-}
       ZIWEI_TOOLS: ${ZIWEI_TOOLS:-0}
       ZIWEI_PASSWORD: ${ZIWEI_PASSWORD:-}
       ZIWEI_WEB_IMPORT: ${ZIWEI_WEB_IMPORT:-0}
     volumes:
       - readings:/app/data
     restart: unless-stopped
+  index:
+    profiles: ["index"]
+    build:
+      context: .
+      dockerfile: Dockerfile.index
+    volumes:
+      - readings:/app/data
 volumes:
   readings:

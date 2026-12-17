@@ -110,18 +110,25 @@ export function annual(c: ZiweiChart, topic: TopicKey, year: number) {
 export function timeline(c: ZiweiChart, topic: TopicKey, start: number, count: number) {
   return Array.from({ length: count }, (_, i) => annual(c, topic, start + i));
 }
-export type LifeEvent = { year: number; topic: TopicKey; note: string };
+export type LifeEvent = { year: number; topic: TopicKey; note: string; weight?: number };
 export function rankHours(charts: ZiweiChart[], events: LifeEvent[]) {
-  const unique = events.filter(
-    (e, i) =>
-      events.findIndex(
-        (x) => x.year === e.year && TOPIC_PALACE_NAME[x.topic] === TOPIC_PALACE_NAME[e.topic],
-      ) === i,
-  );
+  const groups = new Map<string, LifeEvent>();
+  for (const event of events) {
+    const key = event.year + '-' + TOPIC_PALACE_NAME[event.topic];
+    const old = groups.get(key);
+    if (!old || (event.weight ?? 1) > (old.weight ?? 1)) groups.set(key, event);
+  }
+  const unique = [...groups.values()];
   return charts
     .map((c) => {
       const matches = unique.map((e) => ({ ...e, signals: annual(c, e.topic, e.year).signals }));
-      return { hour: c.birthInfo.hour, matches, hits: matches.filter((m) => m.signals.length).length };
+      const score = matches.reduce((sum, m) => sum + (m.signals.length ? (m.weight ?? 1) : 0), 0);
+      return {
+        hour: c.birthInfo.hour,
+        matches,
+        score,
+        hits: matches.filter((m) => m.signals.length).length,
+      };
     })
-    .sort((a, b) => b.hits - a.hits);
+    .sort((a, b) => b.score - a.score || b.hits - a.hits);
 }

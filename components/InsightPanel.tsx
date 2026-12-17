@@ -24,7 +24,9 @@ export default function InsightPanel({
   selection: Selection;
   selectTopic: (topic: TopicKey) => void;
 }) {
-  const [reading, setReading] = useState<Reading & { ai: boolean; webImport: boolean }>();
+  const [reading, setReading] = useState<
+    Reading & { ai: boolean; review: boolean; webImport: boolean }
+  >();
   const [importing, setImporting] = useState(false);
   const [refresh, reload] = useState(0);
   const [error, setError] = useState('');
@@ -32,6 +34,7 @@ export default function InsightPanel({
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [traces, setTraces] = useState<string[]>([]);
+  const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -94,7 +97,7 @@ export default function InsightPanel({
       const res = await fetch('/api/interpret', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...JSON.parse(body), messages: next.slice(-10) }),
+        body: JSON.stringify({ ...JSON.parse(body), messages: next.slice(-10), review }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw Error((await res.json()).error);
@@ -174,6 +177,44 @@ export default function InsightPanel({
                 <Article text={reading.local.text} />
               </details>
             )}
+            {reading.local.research.length > 0 && (
+              <details>
+                <summary>公开文本统计 · {reading.local.research.length} 项</summary>
+                {reading.local.research.map((r) => {
+                  const [yes, total, ref, n] = r.holdout;
+                  return (
+                    <p key={r.feature}>
+                      {r.feature} · 留出组 {total} 条中有 {yes} 条提到「{r.tag}」（
+                      {((yes * 100) / total).toFixed(1)}%），
+                      {r.feature.includes('/') ? '同主星组合' : '该主题全部样本'}为{' '}
+                      {((ref * 100) / n).toFixed(1)}%。
+                    </p>
+                  );
+                })}
+                <p>仅统计 Ouranic 本命摘要的提及频率，不能用来预测事件概率。</p>
+              </details>
+            )}
+            {reading.examples && (
+              <details>
+                <summary>本盘摘要与相似盘</summary>
+                <p>本盘 · {reading.examples.quote}</p>
+                {reading.examples.similar.map((x) => (
+                  <p key={x.k}>
+                    {x.k} · 十二宫实坐主星相同。{reading.examples!.palace}
+                    的星曜差异（含亮度与四化） · 对方独有 {x.added.join('、') || '无'}，本盘独有{' '}
+                    {x.absent.join('、') || '无'}。<br />
+                    {x.quote}
+                  </p>
+                ))}
+                <p>
+                  每个已索引分片按相同主星结构选一张代表盘，最多展示两个同宫星曜与摘要均有差异的样本。摘要摘自{' '}
+                  <a href="https://github.com/Renhuai123/ziwei-doushu/releases/tag/final-edition">
+                    Ouranic final-edition
+                  </a>
+                  （CC BY 4.0，节选）。
+                </p>
+              </details>
+            )}
             <details>
               <summary>本地判断依据 · {reading.local.layers.length} 层</summary>
               {reading.local.layers.map((layer) => (
@@ -196,14 +237,18 @@ export default function InsightPanel({
             <details open>
               <summary>三方四正</summary>
               {reading.lines.map((x) => (
-                <p key={x}>{x}</p>
+                <p key={x} style={{ whiteSpace: 'pre-line' }}>
+                  {x}
+                </p>
               ))}
             </details>
             {reading.patterns.length > 0 && (
               <details>
                 <summary>命盘格局 · {reading.patterns.length}</summary>
                 {reading.patterns.map((x) => (
-                  <p key={x}>{x}</p>
+                  <p key={x} style={{ whiteSpace: 'pre-line' }}>
+                    {x}
+                  </p>
                 ))}
               </details>
             )}
@@ -211,7 +256,9 @@ export default function InsightPanel({
               <details>
                 <summary>主星相关古籍节选</summary>
                 {reading.sources.map((x) => (
-                  <p key={x}>{x}</p>
+                  <p key={x} style={{ whiteSpace: 'pre-line' }}>
+                    {x}
+                  </p>
                 ))}
               </details>
             )}
@@ -270,6 +317,12 @@ export default function InsightPanel({
                 清空对话
               </button>
             </nav>
+            {reading.review && (
+              <label>
+                <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />{' '}
+                使用第二模型复核（同一网关，额外调用一次）
+              </label>
+            )}
             {traces.length > 0 && <p>本轮查阅 · {traces.join(' / ')}</p>}
             <form
               className="flex gap-2"

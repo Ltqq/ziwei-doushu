@@ -1,3 +1,4 @@
+import { examples } from './catalog';
 import { getLiuYueSiHua, getLiuRiSiHua, getLiuShiSiHua, getYearStemIndex } from '../ziwei/sihua';
 import { readFile } from 'node:fs/promises';
 import { gunzip } from 'node:zlib';
@@ -253,6 +254,7 @@ export async function report(c: ZiweiChart, s: Selection) {
   const local = derive(c, s);
   return {
     key,
+    examples: mode === 'mingpan' ? await examples(c, key, s.topic) : null,
     title,
     topic: TOPIC_LABEL[s.topic],
     overlay,
@@ -263,7 +265,24 @@ export async function report(c: ZiweiChart, s: Selection) {
     source: text ? 'Ouranic · final-edition v3.2' : '本地规则解读',
     local,
     text: text ? adjust(text) : local.text,
-    patterns: detectPatterns(c).map((p) => p.name + ' · ' + p.description),
+    patterns: detectPatterns(c).map((p) =>
+      [
+        p.name + ' · ' + p.description,
+        ...(
+          [
+            ['成立', p.conditions?.required],
+            ['助力', p.conditions?.bonus],
+            ['破格提示', p.conditions?.breaking],
+          ] as const
+        ).flatMap(([title, items]) => (items?.length ? [title + ' · ' + items.join('、')] : [])),
+        p.conditions?.breaking?.length && p.conditions.bonus?.length
+          ? '有助力，也有破格条件，保留两项分别核对。'
+          : '',
+        p.source,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    ),
     related:
       mode === 'mingpan'
         ? []

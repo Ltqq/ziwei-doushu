@@ -6,6 +6,7 @@ import { generateChart } from '@/lib/ziwei/algorithm';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import type { Selection } from '@/lib/reading/report';
 import { timeline, perspectives, rankHours, type LifeEvent } from '@/lib/reading/explore';
+import { LifeGraph, CalendarTable } from './YearReview';
 import { derive, major } from '@/lib/reading/rules';
 
 const topics = Object.keys(TOPIC_LABEL) as TopicKey[];
@@ -30,8 +31,10 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
   const [events, setEvents] = useState<LifeEvent[]>([]);
   const [year, setYear] = useState(s.year);
   const [topic, setTopic] = useState(s.topic);
+  const [weight, setWeight] = useState(1);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
+  const [replay, setReplay] = useState(-1);
   const [ranking, setRanking] = useState<ReturnType<typeof rankHours>>([]);
   const [preview, setPreview] = useState<ZiweiChart>();
   const first = chart.lunarInfo.lunarYear;
@@ -55,6 +58,7 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       setEvents(events);
       setNotes(notes);
       setError('');
+      setReplay(-1);
       setRanking([]);
       setPreview(undefined);
       setNote('');
@@ -71,7 +75,7 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          write([...events, { year, topic, note }], notes);
+          write([...events, { year, topic, note, weight }], notes);
         }}
       >
         <nav>
@@ -101,12 +105,18 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
             placeholder="备注，例如换工作"
             onChange={(e) => setNote(e.target.value)}
           />
+          <select aria-label="事件权重" value={weight} onChange={(e) => setWeight(+e.target.value)}>
+            <option value="1">普通 ×1</option>
+            <option value="2">重要 ×2</option>
+            <option value="3">关键 ×3</option>
+          </select>
           <button>保存事件</button>
         </nav>
       </form>
       {events.map((e, i) => (
         <p key={i}>
-          {e.year} · {TOPIC_LABEL[e.topic]}　{e.note}　
+          {e.year} · {TOPIC_LABEL[e.topic]}　{e.note}　×{e.weight ?? 1}　
+          <button onClick={() => setReplay(i === replay ? -1 : i)}>复盘当年</button>　
           <button
             onClick={() =>
               write(
@@ -117,10 +127,18 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
           >
             删除事件
           </button>
+          {replay === i && (
+            <span className="replay">
+              {derive(chart, { year: e.year, topic: e.topic, view: 'liunian' }).text.replaceAll(
+                '**',
+                '',
+              )}
+            </span>
+          )}
         </p>
       ))}
       <p>
-        固定当前校正后的排盘日，比较十二时支。每个年份和目标宫只计一次，大限、小限、太岁或流年四化任一直接入宫即算命中。只用于比较，不能据此确定出生时间。
+        固定当前校正后的排盘日，比较十二时支。同年同宫取最高权重，大限、小限、太岁或流年四化任一直接入宫即算命中。按命中的权重之和排序。只用于比较，不能据此确定出生时间。
       </p>
       <nav>
         <button
@@ -140,11 +158,12 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       {ranking.map((r) => (
         <details key={r.hour}>
           <summary>
-            {BRANCHES[r.hour]}时 · 命中 {r.hits} / {r.matches.length}
+            {BRANCHES[r.hour]}时 · 命中 {r.hits} / {r.matches.length} · 加权 {r.score} 分
           </summary>
           {r.matches.map((m, i) => (
             <p key={i}>
-              {m.year} · {TOPIC_LABEL[m.topic]} · {m.signals.join('、') || '未见直接入宫'}
+              {m.year} · {TOPIC_LABEL[m.topic]} ×{m.weight ?? 1} ·{' '}
+              {m.signals.join('、') || '未见直接入宫'}
             </p>
           ))}
           <nav>
@@ -230,6 +249,7 @@ function Report({ chart: c, s }: Pick<Props, 'chart' | 's'>) {
           本报告由本地规则生成。星宫与四化资料改编自紫微研究（MIT）。仅供传统文化研读，不能用于医疗或投资决策。
         </p>
       </section>
+      <CalendarTable chart={c} s={s} />
       {topics.map((topic, i) => {
         const r = derive(c, { topic, view: 'liunian', year: s.year });
         return (
@@ -275,7 +295,7 @@ export default function StudyTools({ chart, s, change }: Props) {
   return (
     <div className="explore">
       <nav className="no-print">
-        {['十年时间轴', '流派与古籍', '档案与校时', '完整报告'].map((t) => (
+        {['人生曲线', '十年时间轴', '年度月历', '流派与古籍', '档案与校时', '完整报告'].map((t) => (
           <button
             key={t}
             aria-pressed={tab === t}
@@ -291,6 +311,8 @@ export default function StudyTools({ chart, s, change }: Props) {
       </nav>
       {tab && (
         <div className="toolbox">
+          {tab === '人生曲线' && <LifeGraph chart={chart} s={s} change={change} />}
+          {tab === '年度月历' && <CalendarTable chart={chart} s={s} change={change} />}
           {tab === '十年时间轴' && (
             <>
               <nav>
