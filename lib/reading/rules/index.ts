@@ -1,3 +1,5 @@
+import { orientation, lifeAxis } from './context';
+import { adjacent } from '../paths';
 import { associations, synthesisEvidence } from './evidence';
 import { synthesize } from './synthesis';
 import type { Palace, ZiweiChart, Star, SiHua } from '../../ziwei/types';
@@ -196,7 +198,7 @@ function relation(p: Palace, q: Palace, axisOnly: boolean) {
 
 export function derive(
   c: ZiweiChart,
-  s: { topic: TopicKey; year: number; view: 'mingpan' | 'daxian' | 'liunian' },
+  s: { experimental?: boolean; topic: TopicKey; year: number; view: 'mingpan' | 'daxian' | 'liunian' },
 ) {
   const p = named(c, TOPIC_PALACE_NAME[s.topic]);
   const natal = assess(c, p);
@@ -208,10 +210,13 @@ export function derive(
   const research = associations(p, natal.primary, s.topic);
   const text = [
     '**【' + title + ' · ' + natal.tone + '】**',
+    s.experimental === true && s.topic !== 'health' ? orientation(p, natal.primary) : '',
     synthesis,
     '**【主星与宫位】**',
     starText(p),
+    s.topic === 'overview' || s.topic === 'personality' ? lifeAxis(c) : '',
     ...links.slice(0, 2),
+    ...adjacent(c, p),
     label(p) +
       intro +
       natal.primary.map(show).join('、') +

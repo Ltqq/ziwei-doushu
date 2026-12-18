@@ -1,4 +1,5 @@
 export interface BirthInfo {
+  leapMonthPolicy?: import('./algorithm').LunarMonthPolicy;
   year: number;      // Gregorian year（已经过子时换日修正后的"排盘日"）
   month: number;     // Gregorian month (1-12)
   day: number;       // Gregorian day

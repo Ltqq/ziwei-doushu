@@ -1,20 +1,32 @@
 'use client';
+import { Paths, Schools, Contrast, ExportStudy, download } from './StudyLab';
 import { useState, useMemo, useEffect } from 'react';
 import { TOPIC_LABEL, TOPIC_PALACE_NAME, type TopicKey } from '@/lib/ziwei/db-analysis';
 import { BRANCHES } from '@/lib/ziwei/constants';
 import { generateChart } from '@/lib/ziwei/algorithm';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import type { Selection } from '@/lib/reading/report';
-import { timeline, perspectives, rankHours, type LifeEvent } from '@/lib/reading/explore';
+import { timeline, perspectives, rankHours, followUp, type LifeEvent } from '@/lib/reading/explore';
 import { LifeGraph, CalendarTable } from './YearReview';
 import { derive, major } from '@/lib/reading/rules';
 
 const topics = Object.keys(TOPIC_LABEL) as TopicKey[];
-type Props = { chart: ZiweiChart; s: Selection; change: (update: Partial<Selection>) => void };
+type Props = {
+  masked?: boolean;
+  chart: ZiweiChart;
+  s: Selection;
+  change: (update: Partial<Selection>) => void;
+};
 type Snapshot = { title: string; text: string; at: string };
 function dossier(c: ZiweiChart) {
   const { year, month, day, hour, gender } = c.birthInfo;
-  return 'ziwei:study:' + [year, month, day, hour, gender].join('-');
+  return (
+    'ziwei:study:' +
+    [year, month, day, hour, gender].join('-') +
+    (c.birthInfo.leapMonthPolicy && c.birthInfo.leapMonthPolicy !== 'split'
+      ? '-' + c.birthInfo.leapMonthPolicy
+      : '')
+  );
 }
 export function saveSnapshot(c: ZiweiChart, title: string, text: string) {
   const key = dossier(c) + ':notes';
@@ -31,6 +43,10 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
   const [events, setEvents] = useState<LifeEvent[]>([]);
   const [year, setYear] = useState(s.year);
   const [topic, setTopic] = useState(s.topic);
+  const [holdout, setHoldout] = useState(false);
+  const [until, setUntil] = useState('');
+  const [question, setQuestion] = useState<ReturnType<typeof followUp>>();
+  const [filter, setFilter] = useState('');
   const [weight, setWeight] = useState(1);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
@@ -60,6 +76,8 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       setError('');
       setReplay(-1);
       setRanking([]);
+      setRanking([]);
+      setQuestion(undefined);
       setPreview(undefined);
       setNote('');
     } catch {
@@ -75,7 +93,10 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          write([...events, { year, topic, note, weight }], notes);
+          write(
+            [...events, { year, topic, note, weight, holdout, endYear: until ? Number(until) : year }],
+            notes,
+          );
         }}
       >
         <nav>
@@ -88,6 +109,19 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
             value={year || ''}
             onChange={(e) => setYear(+e.target.value)}
           />
+          <input
+            aria-label="事件最迟年份"
+            type="number"
+            min={year}
+            max={first + 119}
+            placeholder="最迟年份（选填）"
+            value={until}
+            onChange={(e) => setUntil(e.target.value)}
+          />
+          <label>
+            <input type="checkbox" checked={holdout} onChange={(e) => setHoldout(e.target.checked)} />{' '}
+            留作复核
+          </label>
           <select
             aria-label="事件主题"
             value={topic}
@@ -115,8 +149,11 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       </form>
       {events.map((e, i) => (
         <p key={i}>
-          {e.year} · {TOPIC_LABEL[e.topic]}　{e.note}　×{e.weight ?? 1}　
-          <button onClick={() => setReplay(i === replay ? -1 : i)}>复盘当年</button>　
+          {e.holdout ? '复核 · ' : ''}
+          {e.year}
+          {e.endYear && e.endYear !== e.year ? '–' + e.endYear : ''} · {TOPIC_LABEL[e.topic]}　{e.note}
+          　×{e.weight ?? 1}　<button onClick={() => setReplay(i === replay ? -1 : i)}>复盘当年</button>
+          　
           <button
             onClick={() =>
               write(
@@ -138,32 +175,54 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
         </p>
       ))}
       <p>
-        固定当前校正后的排盘日，比较十二时支。同年同宫取最高权重，大限、小限、太岁或流年四化任一直接入宫即算命中。按命中的权重之和排序。只用于比较，不能据此确定出生时间。
+        固定当前校正后的排盘日，比较十二时支。同宫时间重叠优先保留复核事件，同类再取最高权重。区间按命中年份占比折算，复核事件不参与排序，大限、小限、太岁或流年四化任一直接入宫即算命中。按命中的权重之和排序。只用于比较，不能据此确定出生时间。
       </p>
       <nav>
         <button
           disabled={!events.length}
-          onClick={() =>
-            setRanking(
-              rankHours(
-                BRANCHES.map((_, hour) => generateChart({ ...chart.birthInfo, hour })),
+          onClick={() => {
+            const candidates = BRANCHES.map((_, hour) => generateChart({ ...chart.birthInfo, hour }));
+            const ranked = rankHours(candidates, events);
+            setRanking(ranked);
+            setQuestion(
+              followUp(
+                ranked.slice(0, 4).map((r) => candidates[r.hour]),
                 events,
+                Math.min(first + 119, first + chart.currentAge - 2),
               ),
-            )
-          }
+            );
+          }}
         >
           比较十二时辰
         </button>
       </nav>
+      {!!ranking.length && ranking[0].matches.length === 0 && (
+        <p>没有可用于排序的独立事件，以下仅按时支显示。</p>
+      )}
+      {question && ranking[0].matches.length > 0 && (
+        <p>
+          可进一步回忆 {question.year} 年的{TOPIC_LABEL[question.topic]}
+          是否有明确变化。前四个候选时辰中有 {question.count}{' '}
+          个显示直接引动。请按实际经历记录，避免为迎合结果而补写。
+        </p>
+      )}
       {ranking.map((r) => (
         <details key={r.hour}>
           <summary>
-            {BRANCHES[r.hour]}时 · 命中 {r.hits} / {r.matches.length} · 加权 {r.score} 分
+            {BRANCHES[r.hour]}时 · 命中 {r.hits} / {r.matches.length} · 加权 {+r.score.toFixed(2)} 分
+            {r.validation.length
+              ? ' · 独立复核 ' +
+                r.validation.filter((v) => v.signals.length).length +
+                '/' +
+                r.validation.length
+              : ''}
           </summary>
-          {r.matches.map((m, i) => (
+          {[...r.matches, ...r.validation].map((m, i) => (
             <p key={i}>
-              {m.year} · {TOPIC_LABEL[m.topic]} ×{m.weight ?? 1} ·{' '}
-              {m.signals.join('、') || '未见直接入宫'}
+              {m.holdout ? '复核 ' : ''}
+              {m.year}
+              {m.endYear && m.endYear !== m.year ? '–' + m.endYear : ''} · {TOPIC_LABEL[m.topic]} ×
+              {m.weight ?? 1} · {m.signals.join('、') || '未见直接入宫'}
             </p>
           ))}
           <nav>
@@ -181,32 +240,92 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
         </details>
       ))}
       <h2>已保存的解读</h2>
-      {!notes.length && <p>在右侧解读中点「保存本次解读」即可留存正文及本次对话。</p>}
-      {notes.map((n, i) => (
-        <details key={i}>
-          <summary>
-            {n.title} · {n.at}
-          </summary>
-          <article>{n.text.replaceAll('**', '')}</article>
-          <nav>
-            <button
-              onClick={() =>
-                write(
-                  events,
-                  notes.filter((_, j) => i !== j),
+      <nav>
+        <input
+          aria-label="搜索档案"
+          placeholder="搜索标题或正文"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <button
+          onClick={() =>
+            download('个人档案.json', JSON.stringify({ version: 1, key, events, notes }, null, 2))
+          }
+        >
+          备份本盘
+        </button>
+        <label>
+          合并备份{' '}
+          <input
+            type="file"
+            accept=".json"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              try {
+                const d = JSON.parse(await file.text());
+                if (
+                  d.version !== 1 ||
+                  d.key !== key ||
+                  !Array.isArray(d.notes) ||
+                  !Array.isArray(d.events) ||
+                  !d.notes.every((n: Snapshot) =>
+                    [n.title, n.at, n.text].every((x) => typeof x === 'string'),
+                  ) ||
+                  !d.events.every(
+                    (x: LifeEvent) =>
+                      Number.isInteger(x.year) &&
+                      x.year >= first &&
+                      Number.isInteger(x.endYear ?? x.year) &&
+                      (x.endYear ?? x.year) >= x.year &&
+                      (x.endYear ?? x.year) < first + 120 &&
+                      topics.includes(x.topic) &&
+                      typeof x.note === 'string' &&
+                      [1, 2, 3].includes(x.weight ?? 1) &&
+                      (x.holdout === undefined || typeof x.holdout === 'boolean'),
+                  )
                 )
+                  throw Error();
+                const merge = <T,>(a: T[], b: T[]) =>
+                  Array.from(new Map([...a, ...b].map((x) => [JSON.stringify(x), x])).values());
+                write(merge(events, d.events), merge(notes, d.notes));
+              } catch {
+                setError('请选择当前命盘的有效备份。');
               }
-            >
-              删除记录
-            </button>
-          </nav>
-        </details>
-      ))}
+            }}
+          />
+        </label>
+      </nav>
+      <p>备份包含出生资料键、私人备注和已保存的对话，请妥善保管。</p>
+      {!notes.length && <p>在右侧解读中点「保存本次解读」即可留存正文及本次对话。</p>}
+      {notes.map(
+        (n, i) =>
+          (n.title + n.text).includes(filter) && (
+            <details key={i}>
+              <summary>
+                {n.title} · {n.at}
+              </summary>
+              <article>{n.text.replaceAll('**', '')}</article>
+              <nav>
+                <button
+                  onClick={() =>
+                    write(
+                      events,
+                      notes.filter((_, j) => i !== j),
+                    )
+                  }
+                >
+                  删除记录
+                </button>
+              </nav>
+            </details>
+          ),
+      )}
       {error && <p role="alert">{error}</p>}
     </section>
   );
 }
-function Report({ chart: c, s }: Pick<Props, 'chart' | 's'>) {
+function Report({ chart: c, s, masked }: Pick<Props, 'chart' | 's' | 'masked'>) {
   const b = c.birthInfo;
   const first = c.lunarInfo.lunarYear;
   const start = Math.min(first + 110, Math.max(first, s.year - 4));
@@ -218,9 +337,19 @@ function Report({ chart: c, s }: Pick<Props, 'chart' | 's'>) {
           {s.year} 年 · {TOPIC_LABEL[s.topic]}
         </h1>
         <p>
-          排盘日 {b.year} 年 {b.month} 月 {b.day} 日 · {BRANCHES[b.hour]}时 ·{' '}
-          {b.gender === 'male' ? '男' : '女'} · {c.wuxingJuName} · 命宫在{BRANCHES[c.mingGongBranch]} ·
-          身宫在{BRANCHES[c.shenGongBranch]}
+          {masked
+            ? '出生资料已隐藏'
+            : '排盘日 ' +
+              b.year +
+              ' 年 ' +
+              b.month +
+              ' 月 ' +
+              b.day +
+              ' 日 · ' +
+              BRANCHES[b.hour] +
+              '时 · ' +
+              (b.gender === 'male' ? '男' : '女')}{' '}
+          · {c.wuxingJuName} · 命宫在{BRANCHES[c.mingGongBranch]} · 身宫在{BRANCHES[c.shenGongBranch]}
         </p>
         <h2>十二宫星曜</h2>
         <div className="folio-grid">
@@ -283,19 +412,29 @@ function Report({ chart: c, s }: Pick<Props, 'chart' | 's'>) {
     </div>
   );
 }
-export default function StudyTools({ chart, s, change }: Props) {
+export default function StudyTools({ masked, chart, s, change }: Props) {
   const [tab, setTab] = useState('');
   const first = chart.lunarInfo.lunarYear;
   const [offset, setOffset] = useState(0);
   const start = Math.min(first + 110, Math.max(first, s.year - 4 + offset));
   const rows = useMemo(() => timeline(chart, s.topic, start, 10), [chart, s.topic, start]);
   const [query, setQuery] = useState('');
+  const [related, setRelated] = useState(false);
   const [hits, setHits] = useState<{ title: string; href: string; excerpt: string }[]>([]);
   const [status, setStatus] = useState('');
   return (
     <div className="explore">
       <nav className="no-print">
-        {['人生曲线', '十年时间轴', '年度月历', '流派与古籍', '档案与校时', '完整报告'].map((t) => (
+        {[
+          '人生曲线',
+          '十年时间轴',
+          '年度月历',
+          '飞化图',
+          '双盘对照',
+          '流派与古籍',
+          '档案与校时',
+          '完整报告',
+        ].map((t) => (
           <button
             key={t}
             aria-pressed={tab === t}
@@ -311,6 +450,8 @@ export default function StudyTools({ chart, s, change }: Props) {
       </nav>
       {tab && (
         <div className="toolbox">
+          {tab === '飞化图' && <Paths chart={chart} s={s} change={change} />}
+          {tab === '双盘对照' && <Contrast chart={chart} s={s} change={change} />}
           {tab === '人生曲线' && <LifeGraph chart={chart} s={s} change={change} />}
           {tab === '年度月历' && <CalendarTable chart={chart} s={s} change={change} />}
           {tab === '十年时间轴' && (
@@ -374,6 +515,7 @@ export default function StudyTools({ chart, s, change }: Props) {
           )}
           {tab === '流派与古籍' && (
             <>
+              <Schools chart={chart} s={s} />
               <h2>{TOPIC_LABEL[s.topic]} · 同盘对读</h2>
               <div className="school-grid">
                 {perspectives(chart, s.topic).map((x) => (
@@ -392,7 +534,9 @@ export default function StudyTools({ chart, s, change }: Props) {
                   setStatus('正在检索…');
                   try {
                     const response = await fetch(
-                      '/api/classic-search?q=' + encodeURIComponent(query.trim()),
+                      '/api/classic-search?q=' +
+                        encodeURIComponent(query.trim()) +
+                        (related ? '&mode=related' : ''),
                     );
                     if (!response.ok) throw Error();
                     const rows: typeof hits = await response.json();
@@ -411,6 +555,14 @@ export default function StudyTools({ chart, s, change }: Props) {
                     placeholder="输入星名或古籍原词"
                     onChange={(e) => setQuery(e.target.value)}
                   />
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={related}
+                      onChange={(e) => setRelated(e.target.checked)}
+                    />{' '}
+                    关联检索及多书对照
+                  </label>
                   <button>检索原文</button>
                 </nav>
               </form>
@@ -429,10 +581,10 @@ export default function StudyTools({ chart, s, change }: Props) {
           {tab === '完整报告' && (
             <>
               <nav className="no-print">
-                <button onClick={() => window.print()}>打印完整报告 / 保存 PDF</button>
+                <ExportStudy chart={chart} s={s} />
                 <span>本地规则 · 十三主题 · 不含对话与私人备注</span>
               </nav>
-              <Report chart={chart} s={s} />
+              <Report masked={masked} chart={chart} s={s} />
             </>
           )}
         </div>

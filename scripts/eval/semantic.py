@@ -37,8 +37,9 @@ def evaluate(rows, vectors):
         hits = np.diag(similarities)
         others = (similarities.sum(axis=1)-hits)/(len(ids)-1)
         rank = (similarities > hits[:,None]).sum(axis=1)+1
-        scores.extend(dict(k=rows[i]['k'], topic=topic, matched=float(a), other=float(b), rank=int(c))
-                      for i,a,b,c in zip(ids,hits,others,rank))
+        ties = (similarities == hits[:,None]).sum(axis=1)
+        scores.extend(dict(k=rows[i]['k'], topic=topic, matched=float(a), other=float(b), rank=int(c),ties=int(t))
+                      for i,a,b,c,t in zip(ids,hits,others,rank,ties))
     return scores
 
 
@@ -47,16 +48,38 @@ if __name__ == '__main__':
     parser.add_argument('input',type=Path)
     parser.add_argument('model',type=Path)
     parser.add_argument('output',type=Path)
+    parser.add_argument('--field',default='local',choices=('local','baseline'))
+    parser.add_argument('--shared',action='store_true',help='计算一次全部不同文本，基线与新版共用参考向量')
     args = parser.parse_args()
     rows = [json.loads(line) for line in args.input.read_text().splitlines()]
-    vectors = embed([r[k] for r in rows for k in ('local','ref')],args.model).reshape(len(rows),2,-1)
-    scores = evaluate(rows,vectors)
+    if args.shared:
+        # Dynamic quantization depends on the batch. Embed each distinct string once for both runs.
+        texts=sorted({r[key] for r in rows for key in ('ref','local','baseline')})
+        lookup=dict(zip(texts,embed(texts,args.model)))
+        def score(field):
+            vectors=np.array([[lookup[r[field]],lookup[r['ref']]] for r in rows])
+            return evaluate(rows,vectors)
+    else:
+        def score(field):
+            vectors=embed([r[k] for r in rows for k in (field,'ref')],args.model).reshape(len(rows),2,-1)
+            return evaluate(rows,vectors)
     def report(group):
         matched = np.mean([s['matched'] for s in group])
         other = np.mean([s['other'] for s in group])
         return dict(n=len(group),matched=float(matched),other=float(other),gap=float(matched-other),
-                    top10=int(sum(s['rank']<=10 for s in group)))
-    summary = {topic:report([s for s in scores if s['topic']==topic]) for topic in sorted(set(r['topic'] for r in rows))}
-    summary['overall']=report(scores)
-    args.output.write_text(json.dumps(dict(summary=summary,rows=scores),indent=2))
-    print(summary['overall'])
+                    ties=sum(s['ties']>1 for s in group),
+                    worst_top10=sum(s['rank']+s['ties']-1<=10 for s in group),
+                    worst_top1=sum(s['rank']==s['ties']==1 for s in group),
+                    top1=int(sum(s['rank']==1 for s in group)),top5=int(sum(s['rank']<=5 for s in group)),mrr=float(np.mean([1/s['rank'] for s in group])),top10=int(sum(s['rank']<=10 for s in group)))
+    def summary(scores):
+        groups={topic:report([s for s in scores if s['topic']==topic]) for topic in sorted(set(r['topic'] for r in rows))}
+        groups['overall']=report(scores)
+        return groups
+    if args.shared:
+        data={key:summary(score(key)) for key in ('baseline','local')}
+        for key in data: print(key,data[key]['overall'])
+    else:
+        scores=score(args.field)
+        data=dict(summary=summary(scores),rows=scores)
+        print(data['summary']['overall'])
+    args.output.write_text(json.dumps(data,indent=2)+'\n')

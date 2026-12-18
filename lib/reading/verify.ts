@@ -1,5 +1,5 @@
 import type { ZiweiChart } from '../ziwei/types';
-import { getLiuNianSiHua } from '../ziwei/sihua';
+import { getSiHuaByStem, getLiuNianSiHua } from '../ziwei/sihua';
 import { TOPIC_PALACE_NAME } from '../ziwei/db-analysis';
 import { major } from './rules';
 
@@ -33,5 +33,19 @@ export function verifyAnswer(text: string, charts: ZiweiChart[], citations: Set<
   }
   for (const [, id] of plain.matchAll(/〔出处[：:]([^〕]+)〕/g))
     if (!citations.has(id)) issues.add('本轮检索未返回段落 ' + id);
+  for (const [, side, star, mark] of plain.matchAll(
+    /(?:([甲乙])方?)?(?:生年|本命)([\u4e00-\u9fa5]{2})化([禄权科忌])/g,
+  )) {
+    if (!side && charts.length > 1) continue;
+    const c = charts[side === '乙' ? 1 : 0];
+    if (!c) continue;
+    const correct = getSiHuaByStem(c.lunarInfo.yearStem)[mark as '禄' | '权' | '科' | '忌'];
+    if (star !== correct) issues.add((side ?? '') + '生年应为' + correct + '化' + mark);
+  }
+  for (const [, year, age] of plain.matchAll(/(\d{4})\s*年[，、· （(]*虚岁\s*(\d+)/g)) {
+    const expected = Number(year) - charts[0].lunarInfo.lunarYear + 1;
+    if (charts.length === 1 && Number(age) !== expected)
+      issues.add(year + ' 年按农历年应为虚岁 ' + expected);
+  }
   return [...issues];
 }

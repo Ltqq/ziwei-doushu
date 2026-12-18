@@ -4,6 +4,8 @@ import type { ZiweiChart } from '@/lib/ziwei/types';
 import { TOPIC_LABEL, type TopicKey } from '@/lib/ziwei/db-analysis';
 import type { Selection, Reading } from '@/lib/reading/report';
 import { saveSnapshot } from './StudyTools';
+import bodyMetrics from '@/docs/body-metrics.json';
+import templates from '@/docs/template-metrics.json';
 import { events } from '@/lib/reading/events';
 
 function Article({ text }: { text: string }) {
@@ -34,12 +36,18 @@ export default function InsightPanel({
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [traces, setTraces] = useState<string[]>([]);
+  const [experimental, setExperimental] = useState(false);
+  const [style, setStyle] = useState('详细');
+  const [stats, setStats] = useState('');
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const { year, month, day, hour, gender } = chart.birthInfo;
-  const body = JSON.stringify({ birthInfo: { year, month, day, hour, gender }, selection });
+  const body = JSON.stringify({
+    birthInfo: { year, month, day, hour, gender, leapMonthPolicy: chart.birthInfo.leapMonthPolicy },
+    selection: { ...selection, experimental },
+  });
   useEffect(() => {
     const controller = new AbortController();
     setError('');
@@ -83,12 +91,21 @@ export default function InsightPanel({
     }
   }
 
-  async function ask(content: string) {
+  async function ask(content: string, retry = false) {
     if (busy || !content.trim()) return;
-    const next: Message[] = [...messages, { role: 'user', content }];
+    const next: Message[] = [
+      ...(retry
+        ? messages.slice(
+            0,
+            messages.findLastIndex((m) => m.role === 'user'),
+          )
+        : messages),
+      { role: 'user', content },
+    ];
     const controller = new AbortController();
     active.current = controller;
     setMessages(next);
+    setStats('');
     setInput('');
     setTraces([]);
     setBusy(true);
@@ -97,12 +114,36 @@ export default function InsightPanel({
       const res = await fetch('/api/interpret', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...JSON.parse(body), messages: next.slice(-10), review }),
+        body: JSON.stringify({
+          ...JSON.parse(body),
+          messages: next.slice(-18).map((m) => ({ ...m, content: m.content.slice(0, 6000) })),
+          review,
+          style,
+        }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw Error((await res.json()).error);
       let answer = '';
       for await (const chunk of events(res.body)) {
+        if (chunk.metrics) {
+          const m = chunk.metrics;
+          setStats(
+            '总耗时 ' +
+              (m.elapsed / 1000).toFixed(1) +
+              ' 秒 · 主模型 ' +
+              m.requests +
+              ' 次 · ' +
+              (m.reported === m.requests
+                ? '输入 ' +
+                  m.prompt +
+                  ' / 输出 ' +
+                  m.completion +
+                  ' tokens' +
+                  (m.cost != null ? ' · 估算 ¥' + m.cost.toFixed(5) : '')
+                : '未返回完整用量'),
+          );
+          continue;
+        }
         if (chunk.trace) {
           setTraces((x) => [...x, chunk.trace]);
           continue;
@@ -170,7 +211,51 @@ export default function InsightPanel({
                 ))}
               </section>
             )}
+            {!reading.imported && selection.topic !== 'health' && (
+              <label className="no-print">
+                <input
+                  type="checkbox"
+                  checked={experimental}
+                  disabled={busy}
+                  onChange={(e) => setExperimental(e.target.checked)}
+                />{' '}
+                加入主星倾向导语（实验）
+              </label>
+            )}
             <Article text={reading.text} />
+            <details>
+              <summary>公开语料 · 模板与判档分布</summary>
+              <p>
+                Ouranic 本命「{reading.topic}」共{' '}
+                {templates[selection.topic].rows.toLocaleString('zh-CN')} 条摘要，按原文去重后{' '}
+                {templates[selection.topic].distinct} 种。最常见的一句重复{' '}
+                {templates[selection.topic].most_frequent} 次。
+              </p>
+              {reading.local.layers.slice(1).map((layer) => {
+                const annual = layer.name.includes('小限');
+                const stats: Record<string, Record<string, number>> = annual
+                  ? bodyMetrics.year
+                  : bodyMetrics.decade;
+                const group = stats[layer.palace];
+                if (!group) return null;
+                const n = Object.values(group).reduce((a, b) => a + b, 0);
+                return (
+                  <p key={layer.name}>
+                    {layer.name} 落{layer.palace} · 公开库中同落宫的 {n.toLocaleString('zh-CN')}{' '}
+                    段，常见判档为{' '}
+                    {Object.entries(group)
+                      .sort((a, b) => b[1] - a[1])
+                      .slice(0, 3)
+                      .map(([grade, size]) => grade + ' ' + ((100 * size) / n).toFixed(1) + '%')
+                      .join('、')}
+                    。
+                  </p>
+                );
+              })}
+              <p>
+                统计同一段运限共用的整格判档，按每段末个主题抽取一次。仅描述文库分布，不用于给个人打分。
+              </p>
+            </details>
             {reading.imported && reading.text !== reading.local.text && (
               <details>
                 <summary>对照本地规则解读</summary>
@@ -262,7 +347,9 @@ export default function InsightPanel({
                 ))}
               </details>
             )}
-            {reading.imported ? (
+            {chart.birthInfo.leapMonthPolicy && chart.birthInfo.leapMonthPolicy !== 'split' ? (
+              <p>非默认闰月口径 · 仅使用本地解读。</p>
+            ) : reading.imported ? (
               <p>
                 解读来源{' '}
                 <a href="https://github.com/Renhuai123/ziwei-doushu/releases/tag/final-edition">
@@ -300,7 +387,21 @@ export default function InsightPanel({
       <div className="flex-shrink-0 study-chat no-print">
         {reading?.ai ? (
           <>
+            {stats && <p>{stats}</p>}
             <nav>
+              <select aria-label="解读详略" value={style} onChange={(e) => setStyle(e.target.value)}>
+                {['简洁', '详细', '专业'].map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+              {messages.length > 0 && (
+                <button
+                  disabled={busy}
+                  onClick={() => ask(messages.findLast((m) => m.role === 'user')!.content, true)}
+                >
+                  重新生成
+                </button>
+              )}
               <button
                 disabled={busy}
                 onClick={() => ask('请结合当前主题、所选运限及其盘面依据做深度解读，解释所选焦点。')}
@@ -310,6 +411,7 @@ export default function InsightPanel({
               <button
                 disabled={busy}
                 onClick={() => {
+                  setStats('');
                   setMessages([]);
                   setTraces([]);
                 }}

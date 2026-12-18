@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import urllib.request
+import urllib.error
 import zstandard
 
 BASE = 'https://github.com/Renhuai123/ziwei-doushu/releases/download/final-edition/'
@@ -20,11 +21,27 @@ def asset(root, name, sha):
     path = root / name
     source = path if path.exists() else root / (name + '.download')
     if source != path:
-        with urllib.request.urlopen(BASE + name, timeout=180) as response, source.open('wb') as out:
-            while chunk := response.read(2**20):
-                out.write(chunk)
+        offset = source.stat().st_size if source.exists() else 0
+        request = urllib.request.Request(BASE + name)
+        if offset:
+            request.add_header('Range', f'bytes={offset}-')
+        try:
+            response = urllib.request.urlopen(request, timeout=180)
+        except urllib.error.HTTPError as error:
+            if error.code != 416 or not offset:
+                raise
+            response = urllib.request.urlopen(BASE + name, timeout=180)
+        with response:
+            partial = response.status == 206
+            if partial and not response.headers.get('Content-Range', '').startswith(f'bytes {offset}-'):
+                raise ValueError(f'{name} 起始偏移不符')
+            with source.open('ab' if partial else 'wb') as out:
+                while chunk := response.read(2**20):
+                    out.write(chunk)
     with source.open('rb') as f:
         if hashlib.file_digest(f, 'sha256').hexdigest() != sha:
+            if source != path:
+                source.unlink()
             raise ValueError(f'{name} SHA-256 不匹配')
     if source != path:
         source.replace(path)

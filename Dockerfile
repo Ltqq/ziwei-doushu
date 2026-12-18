@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000 ZIWEI_DATA_DIR=/app/data
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
 COPY --from=build /app/scripts/import-readings.mjs ./scripts/
 COPY --from=build /app/LICENSE /app/DATASET-LICENSE ./
 COPY --from=build /app/lib/reading/rules/LICENSE ./LICENSE-ziwei-research

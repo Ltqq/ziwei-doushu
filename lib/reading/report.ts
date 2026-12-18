@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { gunzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { join } from 'node:path';
-import { astro } from 'iztro';
+import { astrolabeForBirth } from '../ziwei/algorithm';
 import { Solar } from 'lunar-javascript';
 import { generateChart } from '../ziwei/algorithm';
 import { GUIDE, TOPIC_LABEL, TOPIC_PALACE_NAME, type TopicKey } from '../ziwei/db-analysis';
@@ -33,6 +33,7 @@ export type Selection = {
   view: 'mingpan' | 'daxian' | 'liunian';
   year: number;
   topic: TopicKey;
+  experimental?: boolean;
   focus?: string;
   date?: string;
   hour?: number;
@@ -42,7 +43,7 @@ export function chartOf(b: BirthInfo) {
   if (!b || b.year < 1899 || b.year > 2051) throw new InvalidInput('请检查出生日期');
   const { year, month, day, hour, gender } = b;
   try {
-    return generateChart({ year, month, day, hour, gender });
+    return generateChart({ year, month, day, hour, gender, leapMonthPolicy: b.leapMonthPolicy });
   } catch {
     throw new InvalidInput('排盘日期、性别或时辰无效');
   }
@@ -136,16 +137,7 @@ function shortPeriods(chart: ZiweiChart, s: Selection, data: RecordV32 | null) {
     Solar.fromYmd(y, m, d).getLunar().getYear() !== s.year
   )
     throw new InvalidInput('日期与所选农历年不一致');
-  const b = chart.birthInfo;
-  const h = astro
-    .bySolar(
-      [b.year, b.month, b.day].join('-'),
-      b.hour,
-      b.gender === 'male' ? '男' : '女',
-      true,
-      'zh-CN',
-    )
-    .horoscope(s.date, s.hour);
+  const h = astrolabeForBirth(chart.birthInfo).horoscope(s.date, s.hour);
   const lunar = Solar.fromYmd(y, m, d).getLunar();
   const month = Math.abs(lunar.getMonth()),
     leap = lunar.getMonth() < 0;
@@ -200,7 +192,8 @@ export async function report(c: ZiweiChart, s: Selection) {
   )
     throw new InvalidInput('请选择有效的主题和运限');
   const key = recordKey(c);
-  const data = await loadRecord(c, key);
+  const compatible = (c.birthInfo.leapMonthPolicy ?? 'split') === 'split';
+  const data = compatible ? await loadRecord(c, key) : null;
   const p = c.palaces.find((p) => p.name === TOPIC_PALACE_NAME[s.topic])!;
   const group = [0, 6, 4, 8].map((n) => c.palaces.find((q) => q.branch === (p.branch + n) % 12)!);
   const dx = getDaXianIndexForYear(c, s.year);
@@ -254,7 +247,7 @@ export async function report(c: ZiweiChart, s: Selection) {
   const local = derive(c, s);
   return {
     key,
-    examples: mode === 'mingpan' ? await examples(c, key, s.topic) : null,
+    examples: compatible && mode === 'mingpan' ? await examples(c, key, s.topic) : null,
     title,
     topic: TOPIC_LABEL[s.topic],
     overlay,

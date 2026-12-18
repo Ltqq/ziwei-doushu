@@ -8,6 +8,7 @@ import PalaceCell from './PalaceCell';
 import TimeNav, { type TimeView, getYearStemIndex, buildSiHuaOverlay } from './TimeNav';
 
 interface ChartBoardProps {
+  masked?: boolean;
   view: TimeView;
   year: number;
   onViewChange: (v:TimeView)=>void;
@@ -57,7 +58,7 @@ function getSanFangSiZheng(branch: number): [number, number, number, number] {
 
 const ANIMATION_ORDER = [5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4];
 
-export default function ChartBoard({ view:timeView, year:liunianYear, onViewChange:setTimeView, onYearChange:setLiunianYear, chart, onStarSelect, onPalaceSelect, onSiHuaClick }: ChartBoardProps) {
+export default function ChartBoard({ masked=false,view:timeView, year:liunianYear, onViewChange:setTimeView, onYearChange:setLiunianYear, chart, onStarSelect, onPalaceSelect, onSiHuaClick }: ChartBoardProps) {
   const [selectedBranch, setSelectedBranch] = useState<number | null>(null);
   const palaceMap: Record<number, Palace> = {};
   chart.palaces.forEach(p => { palaceMap[p.branch] = p; });
@@ -117,7 +118,7 @@ export default function ChartBoard({ view:timeView, year:liunianYear, onViewChan
           Zi Wei Dou Shu
         </div>
         <h2 className="text-sm tracking-[0.25em] font-medium" style={{ color: 'var(--t-gold)' }}>
-          {chart.birthInfo.name ? `${chart.birthInfo.name} · ` : ''}紫微斗数命盘
+          {!masked&&chart.birthInfo.name ? `${chart.birthInfo.name} · ` : ''}紫微斗数命盘
         </h2>
       </motion.div>
 
@@ -193,8 +194,7 @@ export default function ChartBoard({ view:timeView, year:liunianYear, onViewChan
           })()}
 
           <div className="text-[8px] text-center leading-relaxed font-mono" style={{ color: 'var(--t-faint)', opacity: 0.75 }}>
-            {chart.lunarInfo.lunarYear}·{chart.lunarInfo.isLeapMonth ? '闰' : ''}
-            {chart.lunarInfo.lunarMonth}·{chart.lunarInfo.lunarDay}
+            {masked?'日期已隐藏':chart.lunarInfo.lunarYear+'·'+(chart.lunarInfo.isLeapMonth?'闰':'')+chart.lunarInfo.lunarMonth+'·'+chart.lunarInfo.lunarDay}
           </div>
         </motion.div>
 

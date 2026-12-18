@@ -4,6 +4,8 @@
 
 [十年时间轴、校时、完整报告与 1 万盘评测](./reading-evaluation.md)
 
+[新工作台、离线包、模型复核、向量检索与评测](./validation.md)
+
 [60 分片摘要索引、文本统计与语义评测](./research.md)
 
 ## Docker Compose

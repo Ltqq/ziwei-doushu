@@ -190,3 +190,60 @@ export function dimensionSummary(a: ZiweiChart, b: ZiweiChart) {
     ),
   ].join('\n');
 }
+
+export const relations = {
+  情侣: ['夫妻', '福德', '命宫', '迁移'],
+  夫妻: ['夫妻', '田宅', '财帛', '子女'],
+  朋友: ['仆役', '福德', '迁移', '命宫'],
+  合作伙伴: ['官禄', '财帛', '仆役', '迁移'],
+};
+export function relationship(
+  a: ZiweiChart,
+  b: ZiweiChart,
+  mode: keyof typeof relations,
+  weights: number[],
+  start: number,
+) {
+  const domains = relations[mode].map((name, i) => {
+    const left = named(a, name),
+      right = named(b, name);
+    const shared = major(left).filter((x) => major(right).includes(x));
+    const cross = (from: ZiweiChart, to: typeof left, side: string) =>
+      Object.entries(getSiHuaByStem(from.lunarInfo.yearStem))
+        .filter(([, star]) => to.stars.some((t) => t.name === star))
+        .map(([mark, star]) => ({ label: side + star + '化' + mark, delta: flyWeight[mark as SiHua] }));
+    const entries = [...cross(a, right, '甲→乙 '), ...cross(b, left, '乙→甲 ')];
+    if (shared.length) entries.push({ label: '同见' + shared.join('、') + '（含借星）', delta: 8 });
+    const points = entries.reduce((sum, x) => sum + x.delta, 0);
+    return { name, weight: weights[i], left: major(left), right: major(right), entries, points };
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  const change = domains.reduce((sum, x) => sum + x.points * x.weight, 0) / total;
+  const sketch = (c: ZiweiChart, y: number) => {
+    const age = y - c.lunarInfo.lunarYear + 1;
+    const dx = c.daXians.find((d) => d.startAge <= age && age <= d.endAge);
+    const tags = Object.entries(getLiuNianSiHua(y).transforms).flatMap(([k, star]) => {
+      const p = c.palaces.find((q) => q.stars.some((t) => t.name === star));
+      return p && relations[mode].includes(p.name) ? [star + '化' + k + '入' + p.name] : [];
+    });
+    return { decade: dx?.palaceName ?? '无对应大限', tags };
+  };
+  const years = Array.from({ length: 10 }, (_, i) => {
+    const year = start + i,
+      left = sketch(a, year),
+      right = sketch(b, year);
+    return { year, left, right, sync: left.decade === right.decade && left.decade !== '无对应大限' };
+  });
+  const describe = (c: ZiweiChart) =>
+    ['命宫', c.palaces.find((p) => p.branch === c.shenGongBranch)!.name]
+      .map((n, i) => (i ? '身在' : '') + n + ' · ' + major(named(c, n)).join('、'))
+      .join(' / ');
+  return {
+    mode,
+    profiles: [describe(a), describe(b)],
+    domains,
+    years,
+    change,
+    score: Math.min(100, Math.max(0, Math.round(60 + change))),
+  };
+}

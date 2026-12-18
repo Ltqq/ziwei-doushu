@@ -1,4 +1,5 @@
 import 'server-only';
+import { similarity } from './retrieve';
 import { open, readFile, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -80,7 +81,18 @@ export async function examples(c: ZiweiChart, key: string, topic: TopicKey) {
     if (!added.length && !absent.length) continue;
     similar.push({ k: other.k, added, absent, quote });
     seen.add(quote);
-    if (similar.length === 2) break;
+    if (similar.length === 16) break;
   }
-  return { quote: exact.brief[topic], palace: palaces[index], similar };
+  const scores = await similarity(
+    exact.brief[topic],
+    similar.map((x) => x.quote),
+  );
+  const ranked = similar
+    .map((x, i) => ({ x, score: scores[i] + 0.2 / (x.added.length + x.absent.length) }))
+    .sort((a, b) => b.score - a.score);
+  return {
+    quote: exact.brief[topic],
+    palace: palaces[index],
+    similar: ranked.slice(0, 2).map((r) => r.x),
+  };
 }

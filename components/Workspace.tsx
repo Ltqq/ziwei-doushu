@@ -11,6 +11,7 @@ import type { ZiweiChart, Palace } from '@/lib/ziwei/types';
 import type { Selection } from '@/lib/reading/report';
 
 export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => void }) {
+  const [masked, setMasked] = useState(true);
   const first = chart.lunarInfo.lunarYear;
   const [s, set] = useState<Selection>({
     view: 'mingpan',
@@ -63,14 +64,30 @@ export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => vo
         <a href="/library" target="_blank">
           古籍
         </a>
+        <label>
+          <input type="checkbox" checked={masked} onChange={(e) => setMasked(e.target.checked)} />{' '}
+          隐藏姓名与出生日期
+        </label>
+        <button
+          onClick={async () => {
+            try {
+              await document.getElementById('board')!.requestFullscreen();
+            } catch {
+              setError('此浏览器暂不支持全屏');
+            }
+          }}
+        >
+          全屏命盘
+        </button>
         <button onClick={image}>导出命盘图片</button>
         <button onClick={() => window.print()}>打印 / 保存 PDF</button>
       </nav>
-      <StudyTools chart={chart} s={s} change={change} />
+      <StudyTools masked={masked} chart={chart} s={s} change={change} />
       <div className="study-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-start">
         <section className="min-w-0">
           <div id="board" className="rounded-xl p-1" style={{ background: 'var(--bg-page)' }}>
             <ChartBoard
+              masked={masked}
               chart={display}
               view={s.view}
               year={s.year}
@@ -185,6 +202,19 @@ export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => vo
           selectTopic={(topic) => change({ topic })}
         />
       </div>
+      <nav className="mobile-dock no-print">
+        <button onClick={() => document.querySelector('.explore')?.scrollIntoView()}>工具</button>
+        <button onClick={() => document.querySelector('#board')?.scrollIntoView()}>命盘</button>
+        <button onClick={() => document.querySelector('.study-panel')?.scrollIntoView()}>解读</button>
+        <button
+          onClick={() => {
+            document.querySelector('.study-chat')?.scrollIntoView({ block: 'center' });
+            document.querySelector<HTMLInputElement>('.study-chat form input')?.focus();
+          }}
+        >
+          追问
+        </button>
+      </nav>
     </main>
   );
 }

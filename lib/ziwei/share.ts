@@ -36,7 +36,7 @@ export function formToBirthInfo(form: BirthFormState): BirthInfo {
   if (!form.unknownTime) {
     const solar = formToTrueSolarTime(form);
     hour = solar.branch;
-    const dayOffset = resolveZiweiDayOffset(solar);
+    const dayOffset = resolveZiweiDayOffset(solar,form.lateZishi);
     if (dayOffset !== 0 && solar.dateValid) {
       ({ year: y, month: m, day: d } = shiftGregorianDate({ year: y, month: m, day: d }, dayOffset));
     }
@@ -46,6 +46,7 @@ export function formToBirthInfo(form: BirthFormState): BirthInfo {
     year: y, month: m, day: d,
     hour,
     gender: form.gender,
+    ...(form.leapMonthPolicy ? {leapMonthPolicy:form.leapMonthPolicy}:{}),
     name: form.name || undefined,
     province: form.province || undefined,
     city: form.city || undefined,
@@ -56,6 +57,8 @@ export function formToBirthInfo(form: BirthFormState): BirthInfo {
 /** BirthFormState → URLSearchParams（用于分享链接） */
 export function formToSearchParams(form: BirthFormState): URLSearchParams {
   const p = new URLSearchParams();
+  if(form.lateZishi==='current-day')p.set('zi','current-day')
+  if(form.leapMonthPolicy)p.set('leap',form.leapMonthPolicy)
   if (form.name) p.set('n', form.name);
   p.set('y', form.year);
   p.set('m', form.month);
@@ -83,6 +86,8 @@ export function searchParamsToForm(params: URLSearchParams): Partial<BirthFormSt
   const rawLongitude = params.get('lo')?.trim();
   const longitude = rawLongitude ? Number(rawLongitude) : 120;
   return {
+    ...(params.get('zi')==='current-day'?{lateZishi:'current-day' as const}:{}),
+    ...(['prev-month','next-month','split'].includes(params.get('leap')||'')?{leapMonthPolicy:params.get('leap') as BirthFormState['leapMonthPolicy']}:{}),
     ...(params.has('utc') && Math.abs(Number(params.get('utc'))) <= 840 ? {utcOffsetMinutes: Number(params.get('utc'))} : {}),
     name: params.get('n') || '',
     year,

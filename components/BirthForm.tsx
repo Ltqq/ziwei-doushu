@@ -5,6 +5,7 @@ import type { BirthInfo } from '@/lib/ziwei/types';
 import { SHICHEN } from '@/lib/ziwei/constants';
 import { useTheme } from '@/components/ThemeProvider';
 import { PROVINCES } from '@/lib/ziwei/cities';
+import { offsetsAt } from '@/lib/ziwei/timezone';
 import { formToBirthInfo, formToTrueSolarTime } from '@/lib/ziwei/share';
 
 export interface BirthFormState {
@@ -19,6 +20,8 @@ export interface BirthFormState {
   city: string;
   longitude: number;
   utcOffsetMinutes?: number;
+  lateZishi?: 'current-day'|'next-day';
+  leapMonthPolicy?: BirthInfo['leapMonthPolicy'];
   gender: 'male' | 'female';
 }
 
@@ -45,6 +48,8 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
   const isDark = theme === 'dark';
 
   const [form, setForm] = useState<BirthFormState>({
+    lateZishi: initialData?.lateZishi,
+    leapMonthPolicy: initialData?.leapMonthPolicy,
     name: initialData?.name ?? '',
     year: initialData?.year ?? '',
     month: initialData?.month ?? '',
@@ -59,6 +64,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
     gender: initialData?.gender ?? 'male',
   });
 
+  const [zone,setZone]=useState('')
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
@@ -107,6 +113,10 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
       : form.year && form.month && !isValidDate(y, m, d) ? `${m}月没有${d}日`
       : '',
   };
+  const offsets = useMemo(()=>{
+    if(!zone||!isValidDate(y,m,d))return []
+    try{return offsetsAt(zone.trim(),y,m,d,+form.clockHour,+form.clockMinute)}catch{return []}
+  },[zone,y,m,d,form.clockHour,form.clockMinute])
   const hasError = Object.values(errors).some(Boolean);
 
   // ─── 完成度（用于进度条） ────────────────────────────────
@@ -322,6 +332,11 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
             ))}
           </select>
         </div>
+        <details className="birth-options"><summary>换日与闰月口径</summary>
+          <label>晚子时 <select value={form.lateZishi??'next-day'} onChange={e=>setForm({...form,lateZishi:e.target.value as BirthFormState['lateZishi']})}><option value="next-day">23 时换日</option><option value="current-day">零时换日</option></select></label>
+          <label>闰月 <select value={form.leapMonthPolicy??'split'} onChange={e=>setForm({...form,leapMonthPolicy:e.target.value as BirthFormState['leapMonthPolicy']})}><option value="split">十五日后归下月</option><option value="prev-month">全月归本月</option><option value="next-month">全月归下月</option></select></label>
+          <p>非默认闰月口径使用本地规则，不套用公开分片正文。</p>
+        </details>
         <details style={{marginTop:10,fontSize:13,color:labelClr}}>
           <summary style={{cursor:'pointer'}}>全球城市及区县 · {form.utcOffsetMinutes!=null?form.province+' '+form.city:'搜索'}</summary>
           <input style={inputStyle} placeholder="输入城市中文名或英文名" value={search} onChange={e=>setSearch(e.target.value)}/>
@@ -329,7 +344,11 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
           {places.map((p,i)=><button type="button" key={i} style={{display:'block',textAlign:'left',padding:6}} onClick={()=>{
             setForm({...form,province:p.region,city:p.city,longitude:p.lon,utcOffsetMinutes:p.utcOffsetMin});setSearch('');
           }}>{p.region} · {p.city} · UTC {p.utcOffsetMin/60}</button>)}
-          <p>地点数据来自 Ouranic / GeoNames（CC BY 4.0）。使用固定标准时区，请先扣除当地夏令时。</p>
+          <p>地点数据来自 Ouranic / GeoNames（CC BY 4.0）。默认使用标准时区。输入当地钟表时间时，可在下方核对历史时差。</p>
+          <label>历史时区查询 <input placeholder="如 Asia/Shanghai" value={zone} onChange={e=>setZone(e.target.value)}/></label>
+          {zone&&<p>请先选定出生地和钟表时间。{offsets.length===0?'请检查日期、时区名或夏令时跳过的时段。':offsets.length===2?'这个钟点出现两次，请按出生记录选择。':'按出生日期核算，已包含当地夏令时。'}</p>}
+          {offsets.map((offset,i)=><button type="button" key={offset} disabled={!form.province} onClick={()=>setForm({...form,utcOffsetMinutes:offset})}>{i?'第二次 · ':''}采用 UTC {+(offset/60).toFixed(4)} 小时</button>)}
+          {zone&&<p>修改日期、地点或钟点后请重新选择偏移。</p>}
           {form.utcOffsetMinutes!=null&&<button type="button" onClick={()=>handleProvince('')}>清除地点</button>}
         </details>
         <AnimatePresence mode="wait">

@@ -10,6 +10,7 @@ import { Workspace } from '@/components/Workspace';
 export default function ChartPage() {
   const [chart, setChart] = useState<ZiweiChart | null>(null);
   const [form, setForm] = useState<BirthFormState | null>(null);
+  const [query, setQuery] = useState('');
   const [remember, setRemember] = useState(false);
   const { history, save, remove } = useHistory();
   if (chart) return <Workspace chart={chart} reset={() => setChart(null)} />;
@@ -20,6 +21,7 @@ export default function ChartPage() {
         <a href="/heming">双人合盘</a>
         <a href="/knowledge">知识库</a>
         <a href="/library">古籍</a>
+        <a href="/offline">离线排盘</a>
       </nav>
       <h1>紫微命盘</h1>
       <p>输入出生地的标准时间。起盘后可查看十三个主题，切换大限、流年与月日时。</p>
@@ -38,20 +40,27 @@ export default function ChartPage() {
       {!!history.length && (
         <section className="mt-6">
           <h2>最近命盘</h2>
-          {history.map((h) => (
-            <nav key={h.id}>
-              <button
-                onClick={() => {
-                  setForm(h.form);
-                  setChart(generateChart(formToBirthInfo(h.form)));
-                }}
-              >
-                {h.label} ·{' '}
-                {h.form.unknownTime ? '时辰未知' : h.form.clockHour + '时' + h.form.clockMinute + '分'}
-              </button>
-              <button onClick={() => remove(h.id)}>删除</button>
-            </nav>
-          ))}
+          <input
+            placeholder="搜索姓名、城市或日期"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {history
+            .filter((h) => h.label.includes(query))
+            .map((h) => (
+              <nav key={h.id}>
+                <button
+                  onClick={() => {
+                    setForm(h.form);
+                    setChart(generateChart(formToBirthInfo(h.form)));
+                  }}
+                >
+                  {h.label} ·{' '}
+                  {h.form.unknownTime ? '时辰未知' : h.form.clockHour + '时' + h.form.clockMinute + '分'}
+                </button>
+                <button onClick={() => remove(h.id)}>删除</button>
+              </nav>
+            ))}
         </section>
       )}
     </main>

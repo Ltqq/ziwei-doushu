@@ -17,10 +17,18 @@ const topics: Partial<Record<TopicKey, RegExp>> = {
   parents: /长辈|父母/,
   personality: /性格/,
 };
+export function dialogueFocus(questions: string[], fallback: TopicKey) {
+  for (const q of questions.slice().reverse()) {
+    const hit = (Object.keys(topics) as TopicKey[]).find((t) => topics[t]!.test(q));
+    if (hit) return hit;
+  }
+  return fallback;
+}
+
 export function questionPlan(c: ZiweiChart, question: string, fallback: TopicKey, selected: number) {
   const birth = c.lunarInfo.lunarYear;
   const now = birth + c.currentAge - 1;
-  const focus = (Object.keys(topics) as TopicKey[]).find((t) => topics[t]!.test(question)) ?? fallback;
+  const focus = dialogueFocus([question], fallback);
   const years = [
     ...new Set(
       Array.from(question.matchAll(/(?:^|[^\d])((?:18|19|20|21)\d{2})(?!\d)/g), (m) => Number(m[1])),

@@ -110,25 +110,60 @@ export function annual(c: ZiweiChart, topic: TopicKey, year: number) {
 export function timeline(c: ZiweiChart, topic: TopicKey, start: number, count: number) {
   return Array.from({ length: count }, (_, i) => annual(c, topic, start + i));
 }
-export type LifeEvent = { year: number; topic: TopicKey; note: string; weight?: number };
+export type LifeEvent = {
+  year: number;
+  endYear?: number;
+  topic: TopicKey;
+  note: string;
+  weight?: number;
+  holdout?: boolean;
+};
+const lastYear = (e: LifeEvent) => e.endYear ?? e.year;
+const overlap = (a: LifeEvent, b: LifeEvent) =>
+  TOPIC_PALACE_NAME[a.topic] === TOPIC_PALACE_NAME[b.topic] &&
+  a.year <= lastYear(b) &&
+  b.year <= lastYear(a);
 export function rankHours(charts: ZiweiChart[], events: LifeEvent[]) {
-  const groups = new Map<string, LifeEvent>();
-  for (const event of events) {
-    const key = event.year + '-' + TOPIC_PALACE_NAME[event.topic];
-    const old = groups.get(key);
-    if (!old || (event.weight ?? 1) > (old.weight ?? 1)) groups.set(key, event);
+  const unique: LifeEvent[] = [];
+  // Reserve overlapping evidence for verification, never let it affect the ranking.
+  for (const e of [...events].sort(
+    (a, b) => Number(!!b.holdout) - Number(!!a.holdout) || (b.weight ?? 1) - (a.weight ?? 1),
+  )) {
+    if (!unique.some((x) => overlap(x, e))) unique.push(e);
   }
-  const unique = [...groups.values()];
   return charts
     .map((c) => {
-      const matches = unique.map((e) => ({ ...e, signals: annual(c, e.topic, e.year).signals }));
-      const score = matches.reduce((sum, m) => sum + (m.signals.length ? (m.weight ?? 1) : 0), 0);
+      const rows = unique.map((e) => {
+        const years = timeline(c, e.topic, e.year, lastYear(e) - e.year + 1);
+        const hits = years.filter((y) => y.signals.length);
+        const signals = hits.flatMap((y) =>
+          y.signals.map((t) => (years.length > 1 ? y.year + ' · ' + t : t)),
+        );
+        return { ...e, signals, points: ((e.weight ?? 1) * hits.length) / years.length };
+      });
+      const matches = rows.filter((e) => !e.holdout),
+        validation = rows.filter((e) => e.holdout);
       return {
         hour: c.birthInfo.hour,
         matches,
-        score,
+        validation,
+        score: matches.reduce((sum, e) => sum + e.points, 0),
         hits: matches.filter((m) => m.signals.length).length,
       };
     })
     .sort((a, b) => b.score - a.score || b.hits - a.hits);
+}
+
+export function followUp(charts: ZiweiChart[], events: LifeEvent[], through: number) {
+  const topics: TopicKey[] = ['career', 'move', 'love', 'home', 'children', 'family'];
+  const candidates = [];
+  for (let year = through; year >= Math.max(charts[0].lunarInfo.lunarYear, through - 19); year--) {
+    for (const topic of topics) {
+      if (events.some((e) => overlap(e, { topic, year, note: '' }))) continue;
+      const count = charts.filter((c) => annual(c, topic, year).signals.length).length;
+      if (count && count < charts.length)
+        candidates.push({ year, topic, count, balance: Math.abs(2 * count - charts.length) });
+    }
+  }
+  return candidates.sort((a, b) => a.balance - b.balance)[0];
 }

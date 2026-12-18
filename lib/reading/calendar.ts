@@ -1,5 +1,5 @@
 import { Lunar, LunarMonth } from 'lunar-javascript';
-import { astro } from 'iztro';
+import { astrolabeForBirth } from '../ziwei/algorithm';
 import type { ZiweiChart } from '../ziwei/types';
 import { TOPIC_PALACE_NAME, type TopicKey } from '../ziwei/db-analysis';
 import { getLiuYueSiHua, getYearStemIndex } from '../ziwei/sihua';
@@ -19,14 +19,7 @@ function dayString(year: number, month: number, day: number) {
   );
 }
 export function annualCalendar(c: ZiweiChart, topic: TopicKey, year: number) {
-  const b = c.birthInfo;
-  const chart = astro.bySolar(
-    [b.year, b.month, b.day].join('-'),
-    b.hour,
-    b.gender === 'male' ? '男' : '女',
-    true,
-    'zh-CN',
-  );
+  const chart = astrolabeForBirth(c.birthInfo);
   const target = named(c, TOPIC_PALACE_NAME[topic]);
   const periods = [];
   for (let m = 1; m <= 12; m++) {

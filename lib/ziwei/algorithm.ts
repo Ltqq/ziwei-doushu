@@ -472,33 +472,15 @@ export function generateChart(
   ) {
     throw new RangeError(`solar date does not exist: ${year}-${month}-${day}`);
   }
-  const iztroGender = gender === 'male' ? '男' : '女';
+
 
   // 闰月处理（流派分歧：归本月 / 归下月 / 前后半分）
   // 默认 = DEFAULT_LEAP_MONTH（2026-09-05 起 split：主流排盘默认口径「月中分界」，150 组金标准盘对照验证；倪师派归下月可经流派抽屉切 next-month）
   // 非 split 时先算农历，闰月才切 byLunar；非闰月仍走 bySolar，与 split 行为完全一致
-  const leapMode = opts?.leapMonth ?? DEFAULT_LEAP_MONTH;
+  const leapMode = opts?.leapMonth ?? birthInfo.leapMonthPolicy ?? DEFAULT_LEAP_MONTH;
   const effectiveLunar = resolveEffectiveLunarDate(year, month, day, leapMode);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let astrolabe: any;
-
-  if (leapMode !== 'split' && effectiveLunar.rawLunarMonth < 0) {
-      // 闰月生人 → 按用户选项切换月份归属
-      const lunarDateStr = `${effectiveLunar.lunarYear}-${effectiveLunar.lunarMonth}-${effectiveLunar.lunarDay}`;
-      astrolabe = astro.byLunar(
-        lunarDateStr,
-        hour,
-        iztroGender,
-        effectiveLunar.isLeapMonth,
-        false,
-        'zh-CN',
-      );
-  } else {
-    // 非闰月或 split 模式：直接 bySolar，保持 iztro 的既有行为
-    astrolabe = astro.bySolar(`${year}-${month}-${day}`, hour, iztroGender, true, 'zh-CN');
-  }
-
+  const astrolabe = astrolabeForBirth(birthInfo,leapMode,effectiveLunar);
   // 让序列化后的 chart.birthInfo 继续携带同一闰月策略，供客户端运限 helper 重建本命盘。
   const chartBirthInfo = {
     ...birthInfo,
@@ -673,4 +655,12 @@ export function generateChart(
     shenZhu,
     yinYangGender,
   };
+}
+
+export function astrolabeForBirth(b:BirthInfo,mode=b.leapMonthPolicy??DEFAULT_LEAP_MONTH,
+  lunar=resolveEffectiveLunarDate(b.year,b.month,b.day,mode)){
+  const sex=b.gender==='male'?'男':'女'
+  if(mode!=='split' && lunar.rawLunarMonth<0)
+    return astro.byLunar([lunar.lunarYear,lunar.lunarMonth,lunar.lunarDay].join('-'),b.hour,sex,lunar.isLeapMonth,false,'zh-CN')
+  return astro.bySolar([b.year,b.month,b.day].join('-'),b.hour,sex,true,'zh-CN')
 }

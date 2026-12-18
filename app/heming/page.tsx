@@ -1,4 +1,5 @@
 'use client';
+import {RelationStudy} from '@/components/RelationStudy'
 import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import BirthForm, { type BirthFormState } from '@/components/BirthForm';
@@ -281,6 +282,7 @@ export default function HemingPage() {
           )}
 
           {analysis && !analyzing && <button onClick={() => runAnalysis()} style={{color:"var(--ac)"}}>重新对照双方盘面</button>}
+          {analysis&&chartA&&chartB&&!analyzing&&<RelationStudy a={chartA} b={chartB} analysis={analysis}/>}
           {analysis && <AiContent text={analysis} streaming={analyzing} />}
 
           {analysisError && (
