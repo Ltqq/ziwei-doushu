@@ -1,3 +1,5 @@
+import { patternReview } from './pattern-review';
+import { corpusCompatible, profileLabel } from '../ziwei/profile';
 import { examples } from './catalog';
 import { getLiuYueSiHua, getLiuRiSiHua, getLiuShiSiHua, getYearStemIndex } from '../ziwei/sihua';
 import { readFile } from 'node:fs/promises';
@@ -43,9 +45,18 @@ export function chartOf(b: BirthInfo) {
   if (!b || b.year < 1899 || b.year > 2051) throw new InvalidInput('请检查出生日期');
   const { year, month, day, hour, gender } = b;
   try {
-    return generateChart({ year, month, day, hour, gender, leapMonthPolicy: b.leapMonthPolicy });
+    return generateChart({
+      year,
+      month,
+      day,
+      hour,
+      gender,
+      brightnessSchool: b.brightnessSchool,
+      geng: b.geng,
+      leapMonthPolicy: b.leapMonthPolicy,
+    });
   } catch {
-    throw new InvalidInput('排盘日期、性别或时辰无效');
+    throw new InvalidInput('排盘日期、性别、时辰或流派口径无效');
   }
 }
 export function recordKey(chart: ZiweiChart) {
@@ -107,6 +118,7 @@ function palaceLine(p: Palace) {
 }
 export function facts(c: ZiweiChart) {
   return {
+    排盘口径: profileLabel(c.birthInfo),
     五行局: c.wuxingJuName,
     命宫: BRANCHES[c.mingGongBranch],
     身宫: BRANCHES[c.shenGongBranch],
@@ -141,15 +153,20 @@ function shortPeriods(chart: ZiweiChart, s: Selection, data: RecordV32 | null) {
   const lunar = Solar.fromYmd(y, m, d).getLunar();
   const month = Math.abs(lunar.getMonth()),
     leap = lunar.getMonth() < 0;
-  const daily = getLiuRiSiHua(s.year, month, lunar.getDay(), leap);
+  const daily = getLiuRiSiHua(s.year, month, lunar.getDay(), leap, chart.birthInfo);
   const marks = [
-    getLiuYueSiHua(getYearStemIndex(s.year), month, {
-      isLeapMonth: leap,
-      liuriDay: lunar.getDay(),
-      nextYearStem: getYearStemIndex(s.year + 1),
-    }),
+    getLiuYueSiHua(
+      getYearStemIndex(s.year),
+      month,
+      {
+        isLeapMonth: leap,
+        liuriDay: lunar.getDay(),
+        nextYearStem: getYearStemIndex(s.year + 1),
+      },
+      chart.birthInfo,
+    ),
     daily,
-    daily && getLiuShiSiHua(daily.stemIndex, s.hour),
+    daily && getLiuShiSiHua(daily.stemIndex, s.hour, chart.birthInfo),
   ];
   return [h.monthly, h.daily, h.hourly].map((period, i) => {
     // iztro 的宫序从寅开始，分片以子为 0。
@@ -192,7 +209,7 @@ export async function report(c: ZiweiChart, s: Selection) {
   )
     throw new InvalidInput('请选择有效的主题和运限');
   const key = recordKey(c);
-  const compatible = (c.birthInfo.leapMonthPolicy ?? 'split') === 'split';
+  const compatible = corpusCompatible(c.birthInfo);
   const data = compatible ? await loadRecord(c, key) : null;
   const p = c.palaces.find((p) => p.name === TOPIC_PALACE_NAME[s.topic])!;
   const group = [0, 6, 4, 8].map((n) => c.palaces.find((q) => q.branch === (p.branch + n) % 12)!);
@@ -202,7 +219,11 @@ export async function report(c: ZiweiChart, s: Selection) {
   const ten = data?.daxian.find((d) => d.age[0] === decade?.startAge && d.b === decade?.palaceBranch);
   const mode = s.view;
   const transforms =
-    mode === 'mingpan' ? null : mode === 'liunian' ? getLiuNianSiHua(s.year) : getDaXianSiHua(c, dx);
+    mode === 'mingpan'
+      ? null
+      : mode === 'liunian'
+        ? getLiuNianSiHua(s.year, c.birthInfo)
+        : getDaXianSiHua(c, dx);
   const overlay = transforms
     ? Object.entries(transforms.transforms)
         .map(([k, star]) => {
@@ -245,6 +266,7 @@ export async function report(c: ZiweiChart, s: Selection) {
   const adjust = (value: string) =>
     value.replace(/\b(\d{4})(?=\s*年)/g, (_, y) => String(Number(y) + shift));
   const local = derive(c, s);
+  const patterns = detectPatterns(c);
   return {
     key,
     examples: compatible && mode === 'mingpan' ? await examples(c, key, s.topic) : null,
@@ -258,7 +280,8 @@ export async function report(c: ZiweiChart, s: Selection) {
     source: text ? 'Ouranic · final-edition v3.2' : '本地规则解读',
     local,
     text: text ? adjust(text) : local.text,
-    patterns: detectPatterns(c).map((p) =>
+    patternReview: patternReview(c, s.year, patterns),
+    patterns: patterns.map((p) =>
       [
         p.name + ' · ' + p.description,
         ...(

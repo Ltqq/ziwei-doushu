@@ -1,6 +1,6 @@
 'use client';
 import { motion } from 'framer-motion';
-import { STEMS, SI_HUA_TABLE } from '@/lib/ziwei/constants';
+import { STEMS } from '@/lib/ziwei/constants';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 
 export type TimeView = 'mingpan' | 'daxian' | 'liunian';
@@ -18,17 +18,8 @@ export function getYearStemIndex(year: number): number {
   return ((year - 4) % 10 + 10) % 10;
 }
 
-/** 根据天干索引返回四化映射：starName → SiHua */
-export function buildSiHuaOverlay(stemIndex: number): Record<string, string> {
-  const stars = SI_HUA_TABLE[stemIndex];
-  if (!stars) return {};
-  return {
-    [stars[0]]: '禄',
-    [stars[1]]: '权',
-    [stars[2]]: '科',
-    [stars[3]]: '忌',
-  };
-}
+import { buildStarSiHuaMap as buildSiHuaOverlay } from '@/lib/ziwei/sihua';
+export { buildSiHuaOverlay };
 
 const SIHUA_COLORS: Record<string, string> = {
   '禄': '#4ade80',
@@ -56,7 +47,7 @@ export default function TimeNav({
       const stemIndex = dxPalace.stem;
       return {
         stemName: STEMS[stemIndex],
-        overlay: buildSiHuaOverlay(stemIndex),
+        overlay: buildSiHuaOverlay(stemIndex, chart.birthInfo),
       };
     }
 
@@ -64,7 +55,7 @@ export default function TimeNav({
       const stemIndex = getYearStemIndex(liunianYear);
       return {
         stemName: STEMS[stemIndex],
-        overlay: buildSiHuaOverlay(stemIndex),
+        overlay: buildSiHuaOverlay(stemIndex, chart.birthInfo),
       };
     }
 

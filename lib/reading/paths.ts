@@ -33,11 +33,11 @@ export function mapFlights(c: ZiweiChart, year: number) {
   }
   const dx = getDaXianSiHua(c, getDaXianIndexForYear(c, year), year);
   return {
-    natal: c.palaces.flatMap((p) => edges(p.name, getSiHuaByStem(p.stem))),
+    natal: c.palaces.flatMap((p) => edges(p.name, getSiHuaByStem(p.stem, c.birthInfo))),
     periods: [
-      ...edges('生年', getSiHuaByStem(c.lunarInfo.yearStem)),
+      ...edges('生年', getSiHuaByStem(c.lunarInfo.yearStem, c.birthInfo)),
       ...(dx ? edges('大限', dx.transforms) : []),
-      ...edges('流年', getLiuNianSiHua(year).transforms),
+      ...edges('流年', getLiuNianSiHua(year, c.birthInfo).transforms),
     ],
   };
 }
@@ -103,4 +103,21 @@ export function adjacent(c: ZiweiChart, p: Palace) {
       ? [side.map((x, i) => x.name + '的' + names[i]).join('与') + '夹' + p.name + '，' + note + '。']
       : [];
   });
+}
+
+export function traceRoute(c: ZiweiChart, start: string, marks: SiHua[]) {
+  const { natal } = mapFlights(c, c.lunarInfo.lunarYear);
+  const path: typeof natal = [];
+  const seen = new Map<string, number>([[start, 0]]);
+  let source = start;
+  for (const mark of marks) {
+    const edge = natal.find((e) => e.source === source && e.mark === mark);
+    if (!edge) throw Error('未知宫位或四化');
+    path.push(edge);
+    const cycle = seen.get(edge.dest);
+    if (cycle !== undefined) return { path, cycle };
+    seen.set(edge.dest, path.length);
+    source = edge.dest;
+  }
+  return { path, cycle: null };
 }

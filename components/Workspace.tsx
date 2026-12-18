@@ -1,4 +1,7 @@
 'use client';
+import ProfilePicker from '@/components/ProfilePicker';
+import { profileLabel, type Profile } from '@/lib/ziwei/profile';
+import { generateChart } from '@/lib/ziwei/algorithm';
 import { useState } from 'react';
 import { Solar } from 'lunar-javascript';
 import ChartBoard from '@/components/ChartBoard';
@@ -10,7 +13,13 @@ import { BRANCHES } from '@/lib/ziwei/constants';
 import type { ZiweiChart, Palace } from '@/lib/ziwei/types';
 import type { Selection } from '@/lib/reading/report';
 
-export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => void }) {
+export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset: () => void }) {
+  const [chart, setChart] = useState(original);
+  const label = profileLabel(chart.birthInfo);
+  function apply(profile: Profile) {
+    setChart(generateChart({ ...original.birthInfo, ...profile }));
+    change({});
+  }
   const [masked, setMasked] = useState(true);
   const first = chart.lunarInfo.lunarYear;
   const [s, set] = useState<Selection>({
@@ -82,10 +91,12 @@ export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => vo
         <button onClick={image}>导出命盘图片</button>
         <button onClick={() => window.print()}>打印 / 保存 PDF</button>
       </nav>
-      <StudyTools masked={masked} chart={chart} s={s} change={change} />
+      <ProfilePicker value={chart.birthInfo} onApply={apply} />
+      <StudyTools key={label} masked={masked} chart={chart} s={s} change={change} />
       <div className="study-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-start">
         <section className="min-w-0">
           <div id="board" className="rounded-xl p-1" style={{ background: 'var(--bg-page)' }}>
+            <small>{label}</small>
             <ChartBoard
               masked={masked}
               chart={display}
@@ -196,7 +207,7 @@ export function Workspace({ chart, reset }: { chart: ZiweiChart; reset: () => vo
           {error && <p role="alert">{error}</p>}
         </section>
         <InsightPanel
-          key={JSON.stringify(s)}
+          key={label + JSON.stringify(s)}
           chart={chart}
           selection={s}
           selectTopic={(topic) => change({ topic })}

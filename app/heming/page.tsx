@@ -4,6 +4,8 @@ import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import BirthForm, { type BirthFormState } from '@/components/BirthForm';
 import { formToBirthInfo } from '@/lib/ziwei/share';
+import ProfilePicker from '@/components/ProfilePicker';
+import {profileLabel,type Profile} from '@/lib/ziwei/profile';
 import { generateChart as buildChart } from '@/lib/ziwei/algorithm';
 import type { BirthInfo, ZiweiChart } from '@/lib/ziwei/types';
 import { useTheme } from '@/components/ThemeProvider';
@@ -54,6 +56,7 @@ export default function HemingPage() {
   const isDark = theme === 'dark';
 
   // ─── 双方命盘状态 ─────────────────────────────────────────
+  const [profile,setProfile]=useState<Profile>({});
   const [chartA, setChartA] = useState<ZiweiChart | null>(null);
   const [chartB, setChartB] = useState<ZiweiChart | null>(null);
   // 双方表单状态由 BirthForm onFormSave 同步到此处，统一按钮触发起盘
@@ -74,11 +77,11 @@ export default function HemingPage() {
   // 开源版不含后端 /api/generate：直接用本仓库的排盘引擎在浏览器里起盘
   const generateChart = useCallback(async (info: BirthInfo): Promise<ZiweiChart | null> => {
     try {
-      return buildChart(info);
+      return buildChart({...info,...profile});
     } catch {
       return null;
     }
-  }, []);
+  }, [profile]);
 
   // 表单是否填齐
   const isFormReady = (f: BirthFormState | null): boolean =>
@@ -190,6 +193,8 @@ export default function HemingPage() {
       {/* 主体 */}
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 24px 80px' }}>
 
+        <small>双方共用 · {profileLabel(profile)}</small>
+        <ProfilePicker disabled={analyzing} value={profile} onApply={p=>{setProfile(p);setAnalysis('');setChartA(null);setChartB(null)}}/>
         {/* 标题 */}
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
           <div style={{ fontSize: '28px', color: 'var(--ac)', opacity: 0.15, marginBottom: '12px' }}>☯</div>

@@ -1,4 +1,5 @@
 """Contrast matched and shuffled references per topic using a local BGE Chinese encoder."""
+from functools import lru_cache
 import argparse
 import json
 from pathlib import Path
@@ -7,13 +8,19 @@ import onnxruntime as rt
 from tokenizers import Tokenizer
 
 
-def embed(texts, folder):
+@lru_cache(maxsize=1)
+def encoder(folder):
     tok = Tokenizer.from_file(str(folder / 'tokenizer.json'))
     tok.enable_truncation(max_length=162)
     tok.enable_padding()
     opts = rt.SessionOptions()
     opts.intra_op_num_threads = 2
     session = rt.InferenceSession(str(folder / 'model_quantized.onnx'), opts, providers=['CPUExecutionProvider'])
+    return tok,session
+
+
+def embed(texts,folder):
+    tok,session=encoder(folder)
     vectors = []
     for i in range(0, len(texts), 16):
         batch = tok.encode_batch(texts[i:i+16])

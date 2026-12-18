@@ -32,7 +32,7 @@ export function yearRelation(a: number, b: number): Entry {
 }
 
 function projected(src: ZiweiChart, dst: ZiweiChart, dir: string): Entry[] {
-  const marks = getSiHuaByStem(src.lunarInfo.yearStem);
+  const marks = getSiHuaByStem(src.lunarInfo.yearStem, src.birthInfo);
   const events: Entry[] = [];
   const targets = [named(dst, '命宫'), named(dst, '夫妻')];
   for (const kind of Object.keys(marks) as SiHua[]) {
@@ -66,7 +66,7 @@ function projected(src: ZiweiChart, dst: ZiweiChart, dir: string): Entry[] {
 function pulse(chart: ZiweiChart, year: number) {
   const annual = getYearBranchIndex(year);
   const luan = (3 - annual + 12) % 12;
-  const { 禄, 忌 } = getLiuNianSiHua(year).transforms;
+  const { 禄, 忌 } = getLiuNianSiHua(year, chart.birthInfo).transforms;
   const spouse = named(chart, '夫妻');
   const reasons: string[] = [];
   let points = 0;
@@ -149,7 +149,7 @@ export function dimensions(a: ZiweiChart, b: ZiweiChart) {
     const [left, right] = [a, b].map((c) => named(c, palace));
     const common = major(left).filter((x) => major(right).includes(x));
     function incoming(src: ZiweiChart, dst: typeof left, dir: string) {
-      return Object.entries(getSiHuaByStem(src.lunarInfo.yearStem))
+      return Object.entries(getSiHuaByStem(src.lunarInfo.yearStem, src.birthInfo))
         .filter(([, star]) => dst.stars.some((x) => x.name === star))
         .map(([mark, star]) => dir + star + '化' + mark);
     }
@@ -209,7 +209,7 @@ export function relationship(
       right = named(b, name);
     const shared = major(left).filter((x) => major(right).includes(x));
     const cross = (from: ZiweiChart, to: typeof left, side: string) =>
-      Object.entries(getSiHuaByStem(from.lunarInfo.yearStem))
+      Object.entries(getSiHuaByStem(from.lunarInfo.yearStem, from.birthInfo))
         .filter(([, star]) => to.stars.some((t) => t.name === star))
         .map(([mark, star]) => ({ label: side + star + '化' + mark, delta: flyWeight[mark as SiHua] }));
     const entries = [...cross(a, right, '甲→乙 '), ...cross(b, left, '乙→甲 ')];
@@ -222,7 +222,7 @@ export function relationship(
   const sketch = (c: ZiweiChart, y: number) => {
     const age = y - c.lunarInfo.lunarYear + 1;
     const dx = c.daXians.find((d) => d.startAge <= age && age <= d.endAge);
-    const tags = Object.entries(getLiuNianSiHua(y).transforms).flatMap(([k, star]) => {
+    const tags = Object.entries(getLiuNianSiHua(y, c.birthInfo).transforms).flatMap(([k, star]) => {
       const p = c.palaces.find((q) => q.stars.some((t) => t.name === star));
       return p && relations[mode].includes(p.name) ? [star + '化' + k + '入' + p.name] : [];
     });

@@ -6,7 +6,7 @@ import { getDaXianIndexForYear } from '../ziwei/yunxian-context';
 import { named, major, smallLimit } from './rules';
 
 function flights(c: ZiweiChart, p: Palace) {
-  return Object.entries(getSiHuaByStem(p.stem)).map(([mark, star]) => ({
+  return Object.entries(getSiHuaByStem(p.stem, c.birthInfo)).map(([mark, star]) => ({
     star,
     mark: mark as SiHua,
     dest: c.palaces.find((x) => x.stars.some((s) => s.name === star))!,
@@ -27,7 +27,7 @@ export function perspectives(c: ZiweiChart, topic: TopicKey) {
       .filter((t) => t.dest === p && x !== p)
       .map((t) => x.name + '引动' + t.star + '化' + t.mark),
   );
-  const self = detectSelfSihua(p);
+  const self = detectSelfSihua(p, c.birthInfo);
   const birth = c.palaces.filter((x) => x.stem === c.lunarInfo.yearStem && x.branch >= 2);
   const natal = c.palaces.flatMap((x) =>
     x.stars.filter((s) => s.siHua).map((s) => s.name + '化' + s.siHua + '在' + x.name),
@@ -95,7 +95,7 @@ export function annual(c: ZiweiChart, topic: TopicKey, year: number) {
   if (dx?.palaceBranch === p.branch) signals.push('大限入' + p.name);
   if (small === p) signals.push('小限入' + p.name);
   if (tai === p) signals.push('太岁入' + p.name);
-  for (const [mark, star] of Object.entries(getLiuNianSiHua(year).transforms)) {
+  for (const [mark, star] of Object.entries(getLiuNianSiHua(year, c.birthInfo).transforms)) {
     if (p.stars.some((x) => x.name === star)) signals.push(star + '流年化' + mark + '入' + p.name);
   }
   return {

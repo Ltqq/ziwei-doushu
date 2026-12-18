@@ -253,7 +253,9 @@ export function derive(
   function addPeriod(q: Palace, name: string, annual: boolean) {
     const a = assess(c, q, annual, p);
     const link = relation(q, p, annual);
-    const marks = annual ? getLiuNianSiHua(s.year).transforms : getSiHuaByStem(q.stem);
+    const marks = annual
+      ? getLiuNianSiHua(s.year, c.birthInfo).transforms
+      : getSiHuaByStem(q.stem, c.birthInfo);
     const scope = annual ? '流年' : '大限';
     const overlay: Finding[] = [];
     for (const kind of Object.keys(marks) as SiHua[]) {

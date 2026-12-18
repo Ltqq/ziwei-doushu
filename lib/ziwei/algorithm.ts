@@ -7,11 +7,11 @@ import { astro } from 'iztro';
 import { Solar, LunarMonth } from 'lunar-javascript';
 import type { BirthInfo, LunarInfo, Star, Palace, DaXian, DaXianSiHua, ZiweiChart } from './types';
 import { BRANCHES, STEMS } from './constants';
-import { schoolStarBrightness, type BrightnessSchool } from './school-data';
+import { SCHOOL_SIHUA_GENG_VARIANTS, schoolStarBrightness, type BrightnessSchool } from './school-data';
 import { SCHOOL_AX } from './school-tables.generated';
 import { DEFAULT_LEAP_MONTH } from './school-config';
-// 飞星派工具仅供导出，不再在排盘时调用（倪师《天纪 03》：四化星永远固定不动）
-// import { detectSelfSihua, getSiHuaByStem } from './sihua';
+import { buildStarSiHuaMap } from './sihua';
+import { brightnessTables } from './profile';
 
 // 紫微斗数主流派（中州派/全书派/主流排盘软件）采用"正月初一换年"规则（农历年口径）。
 // 例：1999/2/11 立春已过（立春=2/4），但春节(2/16)未到 → 仍属戊寅年腊月，非己卯年。
@@ -362,10 +362,6 @@ function relocateStar(palaces: Palace[], name: string, targetBranch: number): vo
   const target = palaces.find((p) => p.branch === targetBranch);
   if (target) {
     target.stars.push(moved);
-    // ★ 2026-06-20 天魁天钺换位（默认派 KY1）后,亮度仍是 iztro 旧宫位算的（错位）。按新宫地支重算亮度。
-    const rb = schoolStarBrightness(moved.name, targetBranch, currentBrightSchool);
-    moved.brightnessRaw = extractRawBrightness(rb);
-    moved.brightness = rb ? mapBrightness(rb) : undefined;
   }
 }
 
@@ -391,12 +387,9 @@ export function schoolDahaoBranch(yearBranch: number): number {
 function pushNatalStar(palaces: Palace[], branch: number, name: string): void {
   const target = palaces.find((p) => p.branch === branch);
   if (!target || target.stars.some((s) => s.name === name)) return;
-  const rb = schoolStarBrightness(name, branch, currentBrightSchool);
   target.stars.push({
     name,
     type: mapStarType(name, ''),
-    brightness: rb ? mapBrightness(rb) : undefined,
-    brightnessRaw: extractRawBrightness(rb),
   });
 }
 
@@ -416,11 +409,6 @@ function applySchoolJiekong(palaces: Palace[], yearStem: number): void {
       if (s.name === '截路') s.name = '截空';
       else if (s.name === '空亡') s.name = '副截';
       else continue;
-      // ★ 2026-10-20 改名后按新名字补亮度：iztro 原名查不到亮度，阳干年（不换宫、下面直接 return）
-      //   截空 / 副截一直留白，主流排盘默认口径是有亮度的（真盘：丙寅 辰截空=陷、巳副截=庙）。阴干换宫后下面再按新宫重算。
-      const rb = schoolStarBrightness(s.name, p.branch, currentBrightSchool);
-      s.brightness = rb ? mapBrightness(rb) : undefined;
-      s.brightnessRaw = extractRawBrightness(rb);
     }
   }
   if (yearStem % 2 === 0) return;
@@ -432,12 +420,6 @@ function applySchoolJiekong(palaces: Palace[], yearStem: number): void {
   if (!jieStar || !fuStar) return;
   jie.stars = jie.stars.filter((s) => s !== jieStar);
   fu.stars = fu.stars.filter((s) => s !== fuStar);
-  const rbJ = schoolStarBrightness('截空', fu.branch, currentBrightSchool);
-  const rbF = schoolStarBrightness('副截', jie.branch, currentBrightSchool);
-  jieStar.brightness = rbJ ? mapBrightness(rbJ) : undefined;
-  jieStar.brightnessRaw = extractRawBrightness(rbJ);
-  fuStar.brightness = rbF ? mapBrightness(rbF) : undefined;
-  fuStar.brightnessRaw = extractRawBrightness(rbF);
   fu.stars.push(jieStar);
   jie.stars.push(fuStar);
 }
@@ -477,6 +459,9 @@ export function generateChart(
   // 闰月处理（流派分歧：归本月 / 归下月 / 前后半分）
   // 默认 = DEFAULT_LEAP_MONTH（2026-09-05 起 split：主流排盘默认口径「月中分界」，150 组金标准盘对照验证；倪师派归下月可经流派抽屉切 next-month）
   // 非 split 时先算农历，闰月才切 byLunar；非闰月仍走 bySolar，与 split 行为完全一致
+  if (birthInfo.brightnessSchool !== undefined && !brightnessTables.includes(birthInfo.brightnessSchool)
+      || birthInfo.geng !== undefined && (typeof birthInfo.geng !== 'string' || !Object.hasOwn(SCHOOL_SIHUA_GENG_VARIANTS, birthInfo.geng)))
+    throw new Error('未知亮度表或庚干口径');
   const leapMode = opts?.leapMonth ?? birthInfo.leapMonthPolicy ?? DEFAULT_LEAP_MONTH;
   const effectiveLunar = resolveEffectiveLunarDate(year, month, day, leapMode);
 
@@ -497,25 +482,17 @@ export function generateChart(
     const allStars: Star[] = [
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ...(p.majorStars ?? []).map((s: any) => {
-        // ★ 2026-06-20 全套对齐主流排盘口径:亮度统一查 SB_[currentBrightSchool] 表(全书派默认),不再用 iztro/善本表
-        const rb = schoolStarBrightness(s.name as string, branch, currentBrightSchool);
         return {
           name:          s.name as string,
           type:          'major' as const,
-          brightness:    rb ? mapBrightness(rb) : undefined,
-          brightnessRaw: extractRawBrightness(rb),
           siHua:         s.mutagen as Star['siHua'],
         };
       }),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ...(p.minorStars ?? []).map((s: any) => {
-        // ★ 2026-06-20 辅星(左辅右弼天魁天钺禄存天马) + 煞星(火铃羊陀空劫) 同走 SB 表(同一套映射/索引)
-        const rb = schoolStarBrightness(s.name as string, branch, currentBrightSchool);
         return {
           name:          s.name as string,
           type:          mapStarType(s.name as string, s.type as string),
-          brightness:    rb ? mapBrightness(rb) : undefined,
-          brightnessRaw: extractRawBrightness(rb),
           siHua:         s.mutagen as Star['siHua'],
         };
       }),
@@ -524,14 +501,9 @@ export function generateChart(
       //   让所有星正确按性质分到 lucky / sha / minor 三类，UI 也能正常分区显示
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       ...(p.adjectiveStars ?? []).map((s: any) => {
-        // ★ 2026-06-20 杂耀亮度对齐主流排盘口径：行号 = SB 亮度表 ID（SCHOOL_STAR_ID_TO_NAME 反查），
-        //   落宫沿用 iztro（与金标准盘一致），金标准盘 24/24 验证。名字不在表里的杂耀 → undefined（留白，同现状）。
-        const rb = schoolStarBrightness(s.name as string, branch, currentBrightSchool);
         return {
           name:          s.name as string,
           type:          mapStarType(s.name as string, (s.type as string) ?? ''),
-          brightness:    rb ? mapBrightness(rb) : undefined,
-          brightnessRaw: extractRawBrightness(rb),
           siHua:         s.mutagen as Star['siHua'],
         };
       }),
@@ -633,6 +605,19 @@ export function generateChart(
   applySchoolJiekong(palaces, lunarInfo.yearStem);
   applySchoolDahao(palaces, lunarInfo.yearBranch);
   applySchoolFuxun(palaces);
+
+  // 星曜移宫及补星结束后统一套用本盘口径，不改 iztro 共享配置。
+  const marks = lunarInfo.yearStem === 6 && birthInfo.geng
+    ? buildStarSiHuaMap(6, birthInfo) : null;
+  const table = birthInfo.brightnessSchool ?? currentBrightSchool;
+  for (const palace of palaces) {
+    for (const star of palace.stars) {
+      if (marks) star.siHua = marks[star.name];
+      const raw = schoolStarBrightness(star.name, palace.branch, table);
+      star.brightnessRaw = extractRawBrightness(raw);
+      star.brightness = raw ? mapBrightness(raw) : undefined;
+    }
+  }
 
   // ── 命主 / 身主 / 阴阳性别 ──
   const mingZhu = calcMingZhu(mingGongBranch >= 0 ? mingGongBranch : 0);

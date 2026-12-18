@@ -32,11 +32,16 @@ export function annualCalendar(c: ZiweiChart, topic: TopicKey, year: number) {
         const end = dayString(year, signed, leap && day === 1 ? 15 : month.getDayCount());
         const { monthly } = chart.horoscope(date, 0);
         const p = c.palaces.find((x) => x.branch === (monthly.index + 2) % 12)!;
-        const { transforms, stemName } = getLiuYueSiHua(getYearStemIndex(year), m, {
-          isLeapMonth: leap,
-          liuriDay: day,
-          nextYearStem: getYearStemIndex(year + 1),
-        });
+        const { transforms, stemName } = getLiuYueSiHua(
+          getYearStemIndex(year),
+          m,
+          {
+            isLeapMonth: leap,
+            liuriDay: day,
+            nextYearStem: getYearStemIndex(year + 1),
+          },
+          c.birthInfo,
+        );
         const marks = Object.entries(transforms).flatMap(([kind, star]) =>
           target.stars.some((s) => s.name === star)
             ? [

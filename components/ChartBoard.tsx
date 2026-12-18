@@ -68,10 +68,10 @@ export default function ChartBoard({ masked=false,view:timeView, year:liunianYea
   const overlayData: Record<string, string> = (() => {
     if (timeView === 'daxian' && currentDx) {
       const dxPalace = chart.palaces.find(p => p.branch === currentDx.palaceBranch);
-      if (dxPalace) return buildSiHuaOverlay(dxPalace.stem);
+      if (dxPalace) return buildSiHuaOverlay(dxPalace.stem, chart.birthInfo);
     }
     if (timeView === 'liunian') {
-      return buildSiHuaOverlay(getYearStemIndex(liunianYear));
+      return buildSiHuaOverlay(getYearStemIndex(liunianYear), chart.birthInfo);
     }
     return {};
   })();

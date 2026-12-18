@@ -42,6 +42,8 @@ async function run() {
       return res.end(JSON.stringify({ choices: [{ message: { content: '复核完成' } }] }));
     }
     assert.equal(req.headers.authorization, 'Bearer analyst');
+    assert.equal(body.model, 'research');
+    assert.match(body.messages[1].content, /关注转岗/);
     assert.equal(body.stream_options.include_usage, true);
     assert.match(body.messages[0].content, /冲突及不同解释/);
     const calls = ['inspect_chart', 'flight_paths', 'day_hour', 'contrast_hours'];
@@ -79,6 +81,9 @@ async function run() {
       ZIWEI_LLM_BASE_URL: base,
       ZIWEI_LLM_API_KEY: 'analyst',
       ZIWEI_LLM_MODEL: 'primary',
+      ZIWEI_DEEP_MODEL: 'research',
+      ZIWEI_DEEP_INPUT_PRICE: '1',
+      ZIWEI_DEEP_OUTPUT_PRICE: '5',
       ZIWEI_TOOLS: '1',
       ZIWEI_STREAM_USAGE: '1',
       ZIWEI_INPUT_PRICE: '1',
@@ -104,6 +109,7 @@ async function run() {
           birthInfo: { year: 1984, month: 2, day: 2, hour: 0, gender: 'male' },
           selection: { topic: 'career', view: 'mingpan', year: 2026 },
           style: '专业',
+          memory: '关注转岗',
           review: true,
           messages: [{ role: 'user', content: '事业如何' }],
         }),
@@ -120,6 +126,7 @@ async function run() {
     assert.match(output, /复核完成/);
     assert.equal(stats.cost, 0.0004);
     assert.equal(stats.requests, 2);
+    assert.equal(stats.route, 'DEEP');
     assert.equal(stats.reported, 2);
     console.log('四种新工具、按模型分离密钥、嵌入、重排、复核与费用统计通过');
   } finally {

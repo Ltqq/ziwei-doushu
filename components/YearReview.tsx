@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { annualCalendar } from '@/lib/reading/calendar';
-import { timeline } from '@/lib/reading/explore';
+import { timeline, type LifeEvent } from '@/lib/reading/explore';
 import type { Selection } from '@/lib/reading/report';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import { TOPIC_LABEL, type TopicKey } from '@/lib/ziwei/db-analysis';
@@ -9,7 +9,7 @@ import { TOPIC_LABEL, type TopicKey } from '@/lib/ziwei/db-analysis';
 type Props = { chart: ZiweiChart; s: Selection; change: (change: Partial<Selection>) => void };
 const colors = ['var(--ac)', '#438f87', '#ad697b', '#7e80bf'];
 const topics: TopicKey[] = ['career', 'wealth', 'love'];
-export function LifeGraph({ chart, s, change }: Props) {
+export function LifeGraph({ chart, s, change, markers }: Props & { markers: LifeEvent[] }) {
   const first = chart.lunarInfo.lunarYear;
   const [span, setSpan] = useState(30);
   const start = Math.max(first, Math.min(first + 120 - span, s.year - Math.floor(span / 2)));
@@ -43,6 +43,7 @@ export function LifeGraph({ chart, s, change }: Props) {
       <p>
         曲线高度表示该主题宫位被大限、小限、太岁和流年四化直接引动的条目数。点击曲线或拖动年份，还原当年的依据。高低不代表吉凶。
       </p>
+      {markers.length > 0 && <p>竖色带标记已记录事件，紫色为复核事件。事件不改变曲线数值。</p>}
       <svg
         viewBox="0 0 890 218"
         role="img"
@@ -54,6 +55,26 @@ export function LifeGraph({ chart, s, change }: Props) {
           change({ view: 'liunian', year: start + Math.min(span - 1, Math.max(0, i)), date: undefined });
         }}
       >
+        {markers.map((e, i) => {
+          const a = Math.max(0, e.year - start),
+            b = Math.min(span - 1, (e.endYear ?? e.year) - start);
+          if (a > b) return null;
+          return (
+            <rect
+              key={i}
+              x={x(a) - 3}
+              y={14}
+              width={x(b) - x(a) + 6}
+              height={178}
+              fill={e.holdout ? '#8551d2' : '#b47d24'}
+              opacity=".32"
+            >
+              <title>
+                {TOPIC_LABEL[e.topic]} · {e.year}–{e.endYear ?? e.year}
+              </title>
+            </rect>
+          );
+        })}
         {[0, 2, 4, 6].map((n) => (
           <g key={n}>
             <text x="6" y={y(n) + 5} fontSize={15} fill="currentColor">
@@ -82,6 +103,14 @@ export function LifeGraph({ chart, s, change }: Props) {
           </g>
         ))}
       </svg>
+      {markers
+        .filter((e) => e.year <= s.year && (e.endYear ?? e.year) >= s.year)
+        .map((e, i) => (
+          <p key={i}>
+            ◆ {s.year} 年已记录 · {TOPIC_LABEL[e.topic]}
+            {e.holdout ? '（复核）' : ''}
+          </p>
+        ))}
       <input
         aria-label="选择曲线年份"
         type="range"

@@ -4,7 +4,8 @@
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ALL_BOOKS, getChapter } from '@/lib/classics';
+import {parallels} from '@/lib/classics/parallels';
+import { ALL_BOOKS, getChapter, getParagraphById } from '@/lib/classics';
 
 export async function generateStaticParams() {
   return ALL_BOOKS.flatMap(b =>
@@ -111,8 +112,16 @@ export default async function ChapterPage({ params }: { params: Promise<{ book: 
                   color: 'var(--tx-2)',
                   lineHeight: 1.8,
                 }}>
-                  <span style={{ fontSize: '10px', color: 'var(--ac)', marginRight: '6px' }}>白话</span>
+                  <span style={{ fontSize: '10px', color: 'var(--ac)', marginRight: '6px' }}>本站白话导读</span>
                   {p.translation}
+                  {parallels.filter(x=>x.ids.includes(p.id)).map(x=><details key={x.note}>
+                    <summary>对读与辨析</summary>
+                    <p>{x.note}</p>
+                    {x.ids.filter(id=>id!==p.id).map(id=>{
+                      const ref=getParagraphById(id)!;
+                      return <Link key={id} style={{color:'var(--ac)',marginRight:10}} href={'/library/'+ref.book.slug+'/'+ref.chapterIdx+'#'+id}>《{ref.book.title}》{id} ↗</Link>
+                    })}
+                  </details>)}
                 </div>
               )}
               {p.niNote && (

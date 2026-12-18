@@ -1,8 +1,9 @@
 'use client';
+import { profileLabel } from '@/lib/ziwei/profile';
 import { useState } from 'react';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import { BRANCHES } from '@/lib/ziwei/constants';
-import { checkCore, flightStudy } from '@/lib/reading/paths';
+import { checkCore, flightStudy, traceRoute } from '@/lib/reading/paths';
 import { derive, major } from '@/lib/reading/rules';
 import { annual, timeline } from '@/lib/reading/explore';
 import { annualCalendar } from '@/lib/reading/calendar';
@@ -34,6 +35,8 @@ export function Paths({ chart: c, s, change }: Props) {
     return [200 + 154 * Math.sin(i), 200 - 154 * Math.cos(i)];
   };
   const issues = checkCore(c);
+  const [route, setRoute] = useState<import('@/lib/ziwei/types').SiHua[]>(['禄', '忌']);
+  const traced = traceRoute(c, focus, route);
   return (
     <div className="lab-grid">
       <div>
@@ -156,6 +159,31 @@ export function Paths({ chart: c, s, change }: Props) {
           <p key={t}>{t}</p>
         ))}
         <p>飞星追踪单列研读，不作为三合格局的额外加减分。</p>
+        <details>
+          <summary>自选飞化路径 · 从{focus}起</summary>
+          <nav>
+            {(['禄', '权', '科', '忌'] as const).map((m) => (
+              <button key={m} disabled={traced.cycle !== null} onClick={() => setRoute([...route, m])}>
+                追化{m}
+              </button>
+            ))}
+            <button
+              disabled={!route.length}
+              onClick={() => setRoute(route.slice(0, traced.path.length - 1))}
+            >
+              退一步
+            </button>
+            <button onClick={() => setRoute([])}>清空路径</button>
+          </nav>
+          {traced.path.map((e, i) => (
+            <p key={i}>
+              {i + 1}. {e.source} → {e.star}化{e.mark} → {e.dest}
+            </p>
+          ))}
+          {traced.cycle !== null && (
+            <p>回到{traced.cycle === 0 ? '起宫' : '第' + traced.cycle + '步落宫'}，停止重复追踪。</p>
+          )}
+        </details>
         <h2>独立算式核对</h2>
         <p>
           {issues.length
@@ -297,7 +325,9 @@ export function ExportStudy({ chart: c, s }: Pick<Props, 'chart' | 's'>) {
               .join('\n'),
           });
       }
-    const note = '仅供传统文化研读。未包含姓名、出生地及私人笔记，年份与盘面仍可能关联个人。';
+    const note =
+      profileLabel(c.birthInfo) +
+      '。仅供传统文化研读。未包含姓名、出生地及私人笔记，年份与盘面仍可能关联个人。';
     download(
       kind + '研读.' + (json ? 'json' : 'md'),
       json

@@ -1,9 +1,10 @@
 'use client';
+import { corpusCompatible } from '@/lib/ziwei/profile';
 import { useEffect, useState, useRef } from 'react';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import { TOPIC_LABEL, type TopicKey } from '@/lib/ziwei/db-analysis';
 import type { Selection, Reading } from '@/lib/reading/report';
-import { saveSnapshot } from './StudyTools';
+import { saveSnapshot, dossier } from './StudyTools';
 import bodyMetrics from '@/docs/body-metrics.json';
 import templates from '@/docs/template-metrics.json';
 import { events } from '@/lib/reading/events';
@@ -39,13 +40,33 @@ export default function InsightPanel({
   const [experimental, setExperimental] = useState(false);
   const [style, setStyle] = useState('详细');
   const [stats, setStats] = useState('');
+  const [memory, setMemory] = useState('');
+  const [includeMemory, setIncludeMemory] = useState(false);
+  const [memoryStatus, setMemoryStatus] = useState('');
+  const memoryKey = dossier(chart) + ':context';
+  useEffect(() => {
+    try {
+      setMemory(localStorage.getItem(memoryKey) ?? '');
+    } catch {
+      setMemoryStatus('本机存储不可用');
+    }
+  }, [memoryKey]);
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const { year, month, day, hour, gender } = chart.birthInfo;
   const body = JSON.stringify({
-    birthInfo: { year, month, day, hour, gender, leapMonthPolicy: chart.birthInfo.leapMonthPolicy },
+    birthInfo: {
+      year,
+      month,
+      day,
+      hour,
+      gender,
+      geng: chart.birthInfo.geng,
+      brightnessSchool: chart.birthInfo.brightnessSchool,
+      leapMonthPolicy: chart.birthInfo.leapMonthPolicy,
+    },
     selection: { ...selection, experimental },
   });
   useEffect(() => {
@@ -116,6 +137,7 @@ export default function InsightPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...JSON.parse(body),
+          memory: includeMemory ? memory : undefined,
           messages: next.slice(-18).map((m) => ({ ...m, content: m.content.slice(0, 6000) })),
           review,
           style,
@@ -128,7 +150,8 @@ export default function InsightPanel({
         if (chunk.metrics) {
           const m = chunk.metrics;
           setStats(
-            '总耗时 ' +
+            (m.model ? m.model + ' · ' : '') +
+              '总耗时 ' +
               (m.elapsed / 1000).toFixed(1) +
               ' 秒 · 主模型 ' +
               m.requests +
@@ -223,6 +246,24 @@ export default function InsightPanel({
               </label>
             )}
             <Article text={reading.text} />
+            <details>
+              <summary>格局条件与运限对照 · {selection.year}</summary>
+              <p>按命宫三方四正实坐星曜核对五组基本条件。缺项列出未满足的条件。</p>
+              {reading.patternReview.checks.map((x) => (
+                <p key={x.name}>
+                  {x.name} ·{' '}
+                  {x.missing.length ? '缺 ' + x.missing.join('、') : '具备 ' + x.required.join('、')}
+                </p>
+              ))}
+              <p>以下列出已识别格局涉及宫位与大限、太岁及运限四化的交集。交集不代表格局必然应验。</p>
+              {reading.patternReview.contacts.map((x, i) => (
+                <p key={i}>
+                  {x.name} · {x.touches.join('、') || '无直接交集'}
+                  {x.breaking.length ? '。限制 ' + x.breaking.join('、') : ''}
+                </p>
+              ))}
+            </details>
+
             <details>
               <summary>公开语料 · 模板与判档分布</summary>
               <p>
@@ -347,8 +388,8 @@ export default function InsightPanel({
                 ))}
               </details>
             )}
-            {chart.birthInfo.leapMonthPolicy && chart.birthInfo.leapMonthPolicy !== 'split' ? (
-              <p>非默认闰月口径 · 仅使用本地解读。</p>
+            {!corpusCompatible(chart.birthInfo) ? (
+              <p>非默认排盘口径 · 仅使用本地解读。</p>
             ) : reading.imported ? (
               <p>
                 解读来源{' '}
@@ -388,6 +429,61 @@ export default function InsightPanel({
         {reading?.ai ? (
           <>
             {stats && <p>{stats}</p>}
+            <details>
+              <summary>本盘长期背景{includeMemory ? ' · 将随提问发送' : ''}</summary>
+              <p>
+                本机明文保存，独立于档案备份。勾选后本次对话的提问会附上以下文字，复核模型也可能收到。关闭不会撤回此前发送的内容。
+              </p>
+              <textarea
+                className="w-full"
+                maxLength={1200}
+                value={memory}
+                aria-label="本盘长期背景"
+                onChange={(e) => {
+                  setMemory(e.target.value);
+                  setMemoryStatus('');
+                  setIncludeMemory(false);
+                }}
+              />
+              <nav>
+                <button
+                  onClick={() => {
+                    try {
+                      localStorage.setItem(memoryKey, memory);
+                      setMemoryStatus('已保存到本机');
+                    } catch {
+                      setMemoryStatus('保存失败');
+                    }
+                  }}
+                >
+                  本机保存
+                </button>
+                <button
+                  onClick={() => {
+                    try {
+                      localStorage.removeItem(memoryKey);
+                      setMemory('');
+                      setIncludeMemory(false);
+                      setMemoryStatus('已清除');
+                    } catch {
+                      setMemoryStatus('清除失败');
+                    }
+                  }}
+                >
+                  清除背景
+                </button>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={!memory.trim()}
+                    checked={includeMemory}
+                    onChange={(e) => setIncludeMemory(e.target.checked)}
+                  />
+                  随本次对话发送
+                </label>
+              </nav>
+              <p role="status">{memoryStatus}</p>
+            </details>
             <nav>
               <select aria-label="解读详略" value={style} onChange={(e) => setStyle(e.target.value)}>
                 {['简洁', '详细', '专业'].map((k) => (

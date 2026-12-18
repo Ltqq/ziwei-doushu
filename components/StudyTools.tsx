@@ -1,4 +1,5 @@
 'use client';
+import { profileLabel } from '@/lib/ziwei/profile';
 import { Paths, Schools, Contrast, ExportStudy, download } from './StudyLab';
 import { useState, useMemo, useEffect } from 'react';
 import { TOPIC_LABEL, TOPIC_PALACE_NAME, type TopicKey } from '@/lib/ziwei/db-analysis';
@@ -18,7 +19,7 @@ type Props = {
   change: (update: Partial<Selection>) => void;
 };
 type Snapshot = { title: string; text: string; at: string };
-function dossier(c: ZiweiChart) {
+export function dossier(c: ZiweiChart) {
   const { year, month, day, hour, gender } = c.birthInfo;
   return (
     'ziwei:study:' +
@@ -33,7 +34,10 @@ export function saveSnapshot(c: ZiweiChart, title: string, text: string) {
   const rows: Snapshot[] = JSON.parse(localStorage.getItem(key) ?? '[]');
   localStorage.setItem(
     key,
-    JSON.stringify([{ title, text, at: new Date().toLocaleString('zh-CN') }, ...rows]),
+    JSON.stringify([
+      { title: title + ' · ' + profileLabel(c.birthInfo), text, at: new Date().toLocaleString('zh-CN') },
+      ...rows,
+    ]),
   );
   window.dispatchEvent(new Event('study-saved'));
 }
@@ -351,6 +355,7 @@ function Report({ chart: c, s, masked }: Pick<Props, 'chart' | 's' | 'masked'>) 
               (b.gender === 'male' ? '男' : '女')}{' '}
           · {c.wuxingJuName} · 命宫在{BRANCHES[c.mingGongBranch]} · 身宫在{BRANCHES[c.shenGongBranch]}
         </p>
+        <p>{profileLabel(b)}</p>
         <h2>十二宫星曜</h2>
         <div className="folio-grid">
           {c.palaces.map((p) => (
@@ -413,14 +418,28 @@ function Report({ chart: c, s, masked }: Pick<Props, 'chart' | 's' | 'masked'>) 
   );
 }
 export default function StudyTools({ masked, chart, s, change }: Props) {
+  const [markers, setMarkers] = useState<LifeEvent[]>([]);
   const [tab, setTab] = useState('');
   const first = chart.lunarInfo.lunarYear;
+  useEffect(() => {
+    if (tab !== '人生曲线' && tab !== '十年时间轴') return;
+    try {
+      const all: LifeEvent[] = JSON.parse(localStorage.getItem(dossier(chart) + ':events') ?? '[]');
+      setMarkers(
+        all.map(({ year, endYear, topic, holdout }) => ({ year, endYear, topic, holdout, note: '' })),
+      );
+    } catch {
+      setMarkers([]);
+    }
+  }, [chart, tab]);
   const [offset, setOffset] = useState(0);
   const start = Math.min(first + 110, Math.max(first, s.year - 4 + offset));
   const rows = useMemo(() => timeline(chart, s.topic, start, 10), [chart, s.topic, start]);
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState('');
+  const [dense, setDense] = useState(false);
   const [related, setRelated] = useState(false);
-  const [hits, setHits] = useState<{ title: string; href: string; excerpt: string }[]>([]);
+  const [hits, setHits] = useState<{ title: string; href?: string; excerpt: string }[]>([]);
   const [status, setStatus] = useState('');
   return (
     <div className="explore">
@@ -452,7 +471,7 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
         <div className="toolbox">
           {tab === '飞化图' && <Paths chart={chart} s={s} change={change} />}
           {tab === '双盘对照' && <Contrast chart={chart} s={s} change={change} />}
-          {tab === '人生曲线' && <LifeGraph chart={chart} s={s} change={change} />}
+          {tab === '人生曲线' && <LifeGraph markers={markers} chart={chart} s={s} change={change} />}
           {tab === '年度月历' && <CalendarTable chart={chart} s={s} change={change} />}
           {tab === '十年时间轴' && (
             <>
@@ -497,6 +516,9 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
                   >
                     <b>{x.year}</b>
                     <span>{x.age} 岁</span>
+                    {markers.some((e) => e.year <= x.year && (e.endYear ?? e.year) >= x.year) && (
+                      <small>◆ 已记录</small>
+                    )}
                     <span>{x.signals.length ? '●'.repeat(x.signals.length) : '—'}</span>
                   </button>
                 ))}
@@ -507,6 +529,14 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
                     {x.year}　{x.signals.join('、') || '无直接入宫'}
                   </summary>
                   <p>
+                    {markers
+                      .filter((e) => e.year <= x.year && (e.endYear ?? e.year) >= x.year)
+                      .map((e, i) => (
+                        <span key={i}>
+                          ◆ {TOPIC_LABEL[e.topic]}
+                          {e.holdout ? '（复核）' : ''}{' '}
+                        </span>
+                      ))}
                     大限 {x.decade} · 小限 {x.small} · 太岁 {x.tai}
                   </p>
                 </details>
@@ -536,9 +566,16 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
                     const response = await fetch(
                       '/api/classic-search?q=' +
                         encodeURIComponent(query.trim()) +
-                        (related ? '&mode=related' : ''),
+                        (dense
+                          ? '&mode=dense' + (scope ? '&topic=' + scope : '')
+                          : related
+                            ? '&mode=related'
+                            : ''),
                     );
-                    if (!response.ok) throw Error();
+                    if (!response.ok) {
+                      setStatus((await response.json()).error || '检索失败');
+                      return;
+                    }
                     const rows: typeof hits = await response.json();
                     setHits(rows);
                     setStatus(rows.length ? '' : '未找到，请尝试单颗星名或繁体字');
@@ -558,20 +595,59 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
                   <label>
                     <input
                       type="checkbox"
-                      checked={related}
+                      disabled={dense}
+                      checked={related && !dense}
                       onChange={(e) => setRelated(e.target.checked)}
                     />{' '}
                     关联检索及多书对照
                   </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={dense}
+                      onChange={(e) => setDense(e.target.checked)}
+                    />{' '}
+                    全库语义检索
+                  </label>
+                  {dense && (
+                    <select
+                      aria-label="限定摘要主题"
+                      value={scope}
+                      onChange={(e) => {
+                        setScope(e.target.value);
+                        setHits([]);
+                      }}
+                    >
+                      <option value="">全部摘要主题</option>
+                      {topics.map((t) => (
+                        <option key={t} value={t}>
+                          {TOPIC_LABEL[t]}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <button>检索原文</button>
                 </nav>
               </form>
+              {dense && (
+                <p>
+                  检索已收录选段与去重摘要，仅发送搜索词及筛选主题。公开摘要来自{' '}
+                  <a href="https://github.com/Renhuai123/ziwei-doushu/releases/tag/final-edition">
+                    Ouranic · final-edition
+                  </a>
+                  （CC BY 4.0），相似性不能用于推断个人事件。
+                </p>
+              )}
               <p>{status}</p>
               {hits.map((h, i) => (
                 <p key={i}>
-                  <a href={h.href} target="_blank" rel="noreferrer">
-                    <strong>{h.title} ↗</strong>
-                  </a>
+                  {h.href ? (
+                    <a href={h.href} target="_blank" rel="noreferrer">
+                      <strong>{h.title} ↗</strong>
+                    </a>
+                  ) : (
+                    <b>{h.title}</b>
+                  )}
                   　{h.excerpt}
                 </p>
               ))}

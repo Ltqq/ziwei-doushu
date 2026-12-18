@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import BirthForm from '@/components/BirthForm';
+import ProfilePicker from '@/components/ProfilePicker';
+import { profileLabel } from '@/lib/ziwei/profile';
 import ChartBoard from '@/components/ChartBoard';
 import { generateChart } from '@/lib/ziwei/algorithm';
 import type { ZiweiChart } from '@/lib/ziwei/types';
@@ -71,6 +73,11 @@ export default function Offline() {
               ))}
             </select>
           </nav>
+          <ProfilePicker
+            value={c.birthInfo}
+            onApply={(p) => setChart(generateChart({ ...c.birthInfo, ...p }))}
+          />
+          <small>{profileLabel(c.birthInfo)}</small>
           <ChartBoard
             chart={c}
             view={view}

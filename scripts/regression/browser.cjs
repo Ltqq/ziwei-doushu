@@ -35,6 +35,14 @@ const { chromium } = require('playwright'),
     await fill(p, '1984');
     await p.locator('button[type=submit]').click();
     await wait('保存本次解读');
+    await click('调整排盘口径');
+    await p.getByLabel('主盘亮度表').selectOption('XD1');
+    await p.getByLabel('主盘庚干禄权科忌').selectOption('GYWFX');
+    await click('应用口径');
+    await wait('非默认排盘口径');
+    assert.match(await p.locator('#board small').first().innerText(), /XD1.*天府、天相/);
+    await click('恢复默认口径');
+    await click('调整排盘口径');
     await click('事业职业');
     await wait('保存本次解读');
     await click('保存本次解读');
@@ -47,6 +55,12 @@ const { chromium } = require('playwright'),
     await click('飞化图');
     await wait('独立算式核对');
     assert.equal(await p.locator('.wheel [role=button]').count(), 12);
+    await p.locator('summary').filter({ hasText: '自选飞化路径' }).click();
+    await click('清空路径');
+    await click('追化权');
+    await click('退一步');
+    await p.locator('summary').filter({ hasText: '格局条件与运限对照' }).click();
+    await wait('三奇加会 ·');
     await click('飞入');
     await click('飞出');
     await click('双盘对照');
@@ -68,6 +82,19 @@ const { chromium } = require('playwright'),
     await click('关联检索及多书对照');
     await click('检索原文');
     await p.locator('.toolbox > p').last().filter({ hasText: '《' }).waitFor();
+    if (process.env.TEST_DENSE) {
+      await click('全库语义检索');
+      await p.getByPlaceholder('输入星名或古籍原词').fill('升职');
+      await click('检索原文');
+      await wait('公开摘要 ·');
+      await p.getByLabel('限定摘要主题').selectOption('career');
+      await click('检索原文');
+      await wait('公开摘要 · 事业职业');
+      assert.equal(
+        await p.locator('.toolbox > p').filter({ hasText: '公开摘要 · 事业职业' }).count(),
+        6,
+      );
+    }
     console.log('references');
     await click('档案与校时');
     await p.getByPlaceholder('备注，例如换工作').fill('转岗');
@@ -77,6 +104,10 @@ const { chromium } = require('playwright'),
     await click('比较十二时辰');
     await wait('子时 · 命中');
     assert.equal(await p.locator('.toolbox details').count(), 13);
+    await click('人生曲线');
+    await wait('2027 年已记录');
+    await click('十年时间轴');
+    await wait('◆ 已记录');
     console.log('journal');
     await click('完整报告');
     await wait('十二宫星曜');
@@ -99,6 +130,10 @@ const { chromium } = require('playwright'),
       await click(t);
       await width(t);
     }
+    await p.goto(url + '/library/quanshu/6');
+    await wait('本站白话导读');
+    await p.getByText('对读与辨析').first().click();
+    await wait('双禄的定义有分歧');
     await p.goto(url + '/heming');
     await p.waitForTimeout(1200);
     for (let i = 0; i < 2; i++) await fill(p.locator('form').nth(i), String(1984 + i));

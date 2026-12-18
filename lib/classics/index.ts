@@ -5,6 +5,7 @@
  * 数据为 JSON 静态打包，零 DB 依赖、零网络请求
  */
 
+import notes from './notes.json';
 import type { Book, Paragraph, SearchHit } from './types';
 import { guSuiFu } from './data/gusuifu';
 import { ziWeiQuanJi } from './data/quanji';
@@ -12,10 +13,8 @@ import { ziWeiQuanShu } from './data/quanshu';
 
 /** 所有已收录古籍 */
 export const ALL_BOOKS: Book[] = [
-  guSuiFu,
-  ziWeiQuanJi,
-  ziWeiQuanShu,
-];
+  guSuiFu, ziWeiQuanJi, ziWeiQuanShu,
+].map(book=>({...book,chapters:book.chapters.map(chapter=>({...chapter,paragraphs:chapter.paragraphs.map(p=>({...p,translation:notes[p.id as keyof typeof notes]}))}))}));
 
 /** 总段落数（用于首页统计） */
 export const TOTAL_PARAGRAPHS = ALL_BOOKS.reduce(

@@ -28,7 +28,9 @@ export function verifyAnswer(text: string, charts: ZiweiChart[], citations: Set<
   for (const [, year, star, kind] of plain.matchAll(
     /(\d{4})\s*年(?:流年)?[，、· ]*([\u4e00-\u9fa5]{2})化([禄权科忌])/g,
   )) {
-    const actual = getLiuNianSiHua(Number(year)).transforms[kind as '禄' | '权' | '科' | '忌'];
+    const actual = getLiuNianSiHua(Number(year), charts[0]?.birthInfo).transforms[
+      kind as '禄' | '权' | '科' | '忌'
+    ];
     if (actual !== star) issues.add(year + ' 年按本盘年干应为' + actual + '化' + kind);
   }
   for (const [, id] of plain.matchAll(/〔出处[：:]([^〕]+)〕/g))
@@ -39,7 +41,7 @@ export function verifyAnswer(text: string, charts: ZiweiChart[], citations: Set<
     if (!side && charts.length > 1) continue;
     const c = charts[side === '乙' ? 1 : 0];
     if (!c) continue;
-    const correct = getSiHuaByStem(c.lunarInfo.yearStem)[mark as '禄' | '权' | '科' | '忌'];
+    const correct = getSiHuaByStem(c.lunarInfo.yearStem, c.birthInfo)[mark as '禄' | '权' | '科' | '忌'];
     if (star !== correct) issues.add((side ?? '') + '生年应为' + correct + '化' + mark);
   }
   for (const [, year, age] of plain.matchAll(/(\d{4})\s*年[，、· （(]*虚岁\s*(\d+)/g)) {

@@ -72,3 +72,25 @@ TEST_FINAL_EDITION=1 node --conditions=react-server --import tsx scripts/regress
 本分支参考了 [Ziwei Chat](https://github.com/ziweiknows/ziwei-chat) 的盘面事实与知识分离思路、[太卜](https://github.com/hhszzzz/taibu) 的按需工具方式和 [Ziwei AI Station](https://github.com/wuy97940-ship-it/ziwei-ai-station) 的网关适配方式。主星宫义、四化、双星和合盘算法改编自[紫微研究](https://github.com/dawang20250107/ziweidoushu)，保留 [MIT 声明](../lib/reading/rules/LICENSE)。此版本不包含商业会员、支付、跨设备账号或官网私有评分。
 
 按需导入的数据来自 Ouranic（[中国站](https://ouranic.cn) / [国际站](https://ouranic.ai)）的紫微斗数全量开源数据集 final-edition，地点含 GeoNames 数据。引擎正文与地点信息采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，使用时保留署名和变更说明。倪海厦《天纪》原话另受授权限制，详见 [DATASET-LICENSE](../DATASET-LICENSE)。
+
+## 选配本地语义检索
+
+供本机 Node 服务使用。在项目根目录执行。先按[研究说明](research.md)准备 60 片摘要索引和 Xenova/bge-small-zh-v1.5 的 tokenizer.json、model_quantized.onnx。依赖包括 Node 开发依赖、带 FTS5 的 SQLite 和 Python 评测环境。若已生成 templates-v1.db，可跳过模板审计命令。
+
+```bash
+python -m pip install -r scripts/eval/requirements.txt
+python scripts/eval/template_audit.py data data/templates.json
+python scripts/eval/dense.py data/model data/dense.npz --build data/templates-v1.db
+python scripts/eval/dense.py data/model data/dense.npz --query '工作升职'
+python scripts/eval/dense.py data/model data/dense.npz --port 3191
+```
+
+保持检索进程运行，设置 `ZIWEI_DENSE_URL=http://127.0.0.1:3191` 后重启 Node 服务。在「流派与古籍」勾选「全库语义检索」，可以只查一个摘要主题。查询只附带关键词及可选主题，分别取收录选段与摘要各前六条。没有配置该服务时仍可用原词和关联搜索。模型或收录文本更新后须重新构建索引并重启检索进程。
+
+服务仅监听本机回环地址，适合个人使用，不提供独立鉴权。Compose 会传递该环境变量，但不启动 Python 进程。容器内的回环地址指向容器自身，需另行提供容器可访问的内部服务。不要直接对公网暴露检索端口。索引包含公开摘要原文，按数据集许可保留署名，不随源码提交。
+
+## 按任务选用模型
+
+主模型配置保留。可在同一兼容网关增加 `ZIWEI_DEEP_MODEL` 和 `ZIWEI_FAST_MODEL`。合盘提问、专业模式或包含对比、比较、交叉、矛盾、复盘、多流派、未来十年的问题优先使用深度模型。其他简洁模式可走快速模型。未指定对应模型时用主模型，不自动重试失败的请求。各档输入与输出价格分别使用 `ZIWEI_DEEP_INPUT_PRICE`、`ZIWEI_DEEP_OUTPUT_PRICE`、`ZIWEI_FAST_INPUT_PRICE`、`ZIWEI_FAST_OUTPUT_PRICE`，单位为人民币元每百万 token。缺少价格时不借用其他模型价格。
+
+「本盘长期背景」为用户自行维护的 1200 字以内文本。按命盘保存在当前浏览器，明文存储，不随档案导出。本次对话默认不发送，只有主动勾选时才附在 AI 请求中。此前已发送的回答可能包含这些信息，清除本机背景不会删除已有消息、模型日志或已保存快照。

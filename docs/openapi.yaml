@@ -21,6 +21,8 @@ components:
         day: {type: integer, minimum: 1, maximum: 31}
         hour: {type: integer, minimum: 0, maximum: 11}
         gender: {enum: [male, female]}
+        geng: {enum: [GYWYT, GYWTY, GYWFT, GYWFX, GYWTX]}
+        brightnessSchool: {enum: [QS, XD1, XD2, ZZ]}
         leapMonthPolicy: {enum: [split, prev-month, next-month, origin-month]}
     Person:
       type: object
@@ -82,6 +84,7 @@ paths:
                 - type: object
                   required: [messages]
                   properties:
+                    memory: {type: string, maxLength: 1200, description: 用户主动附带的背景资料}
                     review: {type: boolean}
                     style: {enum: [简洁, 详细, 专业]}
                     messages:
@@ -128,10 +131,11 @@ paths:
         '409': {description: 其他任务正在导入}
   /api/classic-search:
     get:
-      summary: 古籍原词或相关检索
+      summary: 古籍原词、关联或本地全库语义检索
       parameters:
         - {name: q, in: query, required: true, schema: {type: string, maxLength: 24}}
-        - {name: mode, in: query, schema: {enum: [related]}}
+        - {name: mode, in: query, schema: {enum: [related, dense]}}
+        - {name: topic, in: query, description: 仅限定 dense 模式的公开摘要, schema: {enum: [overview, personality, love, career, wealth, health, family, children, move, friends, home, spirit, parents]}}
       responses:
         '200': {$ref: '#/components/responses/List'}
   /api/places:
