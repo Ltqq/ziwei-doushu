@@ -21,6 +21,7 @@ components:
         day: {type: integer, minimum: 1, maximum: 31}
         hour: {type: integer, minimum: 0, maximum: 11}
         gender: {enum: [male, female]}
+        unknownTime: {type: boolean, description: 时辰为待核实候选}
         geng: {enum: [GYWYT, GYWTY, GYWFT, GYWFX, GYWTX]}
         brightnessSchool: {enum: [QS, XD1, XD2, ZZ]}
         leapMonthPolicy: {enum: [split, prev-month, next-month, origin-month]}
@@ -57,6 +58,26 @@ components:
         application/json:
           schema: {type: array, items: {type: object}}
 paths:
+  /api/reading-search:
+    post:
+      summary: 当前盘本命、十二大限及 120 个流年解读检索，每页 20 篇
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Person'}
+                - type: object
+                  required: [query]
+                  properties:
+                    query: {type: string, minLength: 1, maxLength: 40}
+                    offset: {type: integer, minimum: 0, default: 0}
+                    view: {enum: [mingpan, daxian, liunian]}
+                    topic: {type: string, description: 与 Reading 的 topic 一致}
+      responses:
+        '200': {description: total 为命中篇数，hits 含上下文、匹配词、来源标记及定位参数，warning 表示分片异常}
+        '400': {description: 无效的排盘参数或检索范围}
   /api/reading:
     post:
       summary: 查询本命或运限

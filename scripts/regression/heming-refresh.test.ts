@@ -47,7 +47,9 @@ async function main() {
   assert.equal(requests.length, 2);
   assert.equal(requests[0].chartA.birthInfo.year, 1990);
   assert.equal(requests[1].chartA.birthInfo.year, 1991, 'the second request must use edited birth data');
-  assert.equal(requests[1].chartB.birthInfo.name, 'B');
+  assert.equal(requests[1].chartB.birthInfo.name,undefined);
+  assert.equal(requests[1].chartB.birthInfo.clockSource,undefined);
+  assert.equal(requests[1].chartB.birthInfo.year,1990);
   console.log('Heming edited-form request regression passed');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

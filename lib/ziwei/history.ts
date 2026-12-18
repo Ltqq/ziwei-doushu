@@ -39,7 +39,7 @@ export function useHistory() {
     setHistory(prev => {
       // 去重：相同出生年月日+性别+时辰视为同一条记录
       const deduped = prev.filter(e =>
-        !(e.form.year === form.year &&
+        !(e.form.zone === form.zone && e.form.name === form.name && e.form.year === form.year &&
           e.form.month === form.month &&
           e.form.day === form.day &&
           e.form.gender === form.gender &&

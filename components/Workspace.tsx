@@ -15,9 +15,18 @@ import type { Selection } from '@/lib/reading/report';
 
 export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset: () => void }) {
   const [chart, setChart] = useState(original);
-  const label = profileLabel(chart.birthInfo);
+  const [candidate, setCandidate] = useState('');
+  const label =
+    profileLabel(chart.birthInfo) +
+    (candidate ? ' · 候选 ' + candidate : chart.birthInfo.unknownTime ? ' · 时辰不详，子时示例' : '');
+  function selectCandidate(next: ZiweiChart, desc: string) {
+    const start = next.lunarInfo.lunarYear;
+    setChart(next);
+    setCandidate(desc);
+    change({ year: Math.max(start, Math.min(start + 119, s.year)), date: undefined, view: 'mingpan' });
+  }
   function apply(profile: Profile) {
-    setChart(generateChart({ ...original.birthInfo, ...profile }));
+    setChart(generateChart({ ...chart.birthInfo, ...profile }));
     change({});
   }
   const [masked, setMasked] = useState(true);
@@ -92,7 +101,39 @@ export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset
         <button onClick={() => window.print()}>打印 / 保存 PDF</button>
       </nav>
       <ProfilePicker value={chart.birthInfo} onApply={apply} />
-      <StudyTools key={label} masked={masked} chart={chart} s={s} change={change} />
+      {candidate ? (
+        <nav>
+          <strong>正在查看候选盘 · {candidate}</strong>
+          <button
+            onClick={() =>
+              selectCandidate(
+                generateChart({
+                  ...original.birthInfo,
+                  geng: chart.birthInfo.geng,
+                  brightnessSchool: chart.birthInfo.brightnessSchool,
+                }),
+                '',
+              )
+            }
+          >
+            返回原盘
+          </button>
+        </nav>
+      ) : (
+        original.birthInfo.unknownTime && (
+          <p role="status">
+            时辰未确认，当前仅为子时示例。可在「档案与校时」按出生当天钟表时间比较候选，查看哪些结论会变化。
+          </p>
+        )
+      )}
+      <StudyTools
+        selectCandidate={selectCandidate}
+        key={label}
+        masked={masked}
+        chart={chart}
+        s={s}
+        change={change}
+      />
       <div className="study-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-start">
         <section className="min-w-0">
           <div id="board" className="rounded-xl p-1" style={{ background: 'var(--bg-page)' }}>

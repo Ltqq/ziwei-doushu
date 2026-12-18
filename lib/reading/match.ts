@@ -91,7 +91,7 @@ function pulse(chart: ZiweiChart, year: number) {
   return { points, reasons };
 }
 
-export function match(a: ZiweiChart, b: ZiweiChart, year: number) {
+export function pairScore(a: ZiweiChart, b: ZiweiChart) {
   const entries = [
     yearRelation(a.lunarInfo.yearBranch, b.lunarInfo.yearBranch),
     ...projected(a, b, '甲→乙'),
@@ -99,6 +99,10 @@ export function match(a: ZiweiChart, b: ZiweiChart, year: number) {
   ];
   const raw = entries.reduce((n, e) => n + e.points, 60);
   const score = Math.max(20, Math.min(100, raw));
+  return { score, raw, entries };
+}
+export function match(a: ZiweiChart, b: ZiweiChart, year: number) {
+  const { score, raw, entries } = pairScore(a, b);
   const years = Array.from({ length: 10 }, (_, i) => ({
     year: year + i,
     a: pulse(a, year + i),
@@ -197,13 +201,7 @@ export const relations = {
   朋友: ['仆役', '福德', '迁移', '命宫'],
   合作伙伴: ['官禄', '财帛', '仆役', '迁移'],
 };
-export function relationship(
-  a: ZiweiChart,
-  b: ZiweiChart,
-  mode: keyof typeof relations,
-  weights: number[],
-  start: number,
-) {
+function domainScores(a: ZiweiChart, b: ZiweiChart, mode: keyof typeof relations, weights: number[]) {
   const domains = relations[mode].map((name, i) => {
     const left = named(a, name),
       right = named(b, name);
@@ -219,6 +217,32 @@ export function relationship(
   });
   const total = weights.reduce((a, b) => a + b, 0);
   const change = domains.reduce((sum, x) => sum + x.points * x.weight, 0) / total;
+  return { domains, change, score: Math.min(100, Math.max(0, Math.round(60 + change))) };
+}
+export function sensitivity(
+  left: ZiweiChart[],
+  right: ZiweiChart[],
+  mode: keyof typeof relations,
+  weights: number[],
+) {
+  if (!left.length || !right.length) return null;
+  const rows = left.flatMap((a) =>
+    right.map((b) => ({ base: pairScore(a, b).score, topic: domainScores(a, b, mode, weights).score })),
+  );
+  function span(key: 'base' | 'topic') {
+    const scores = rows.map((r) => r[key]);
+    return [Math.min(...scores), Math.max(...scores)];
+  }
+  return { count: rows.length, base: span('base'), topic: span('topic') };
+}
+export function relationship(
+  a: ZiweiChart,
+  b: ZiweiChart,
+  mode: keyof typeof relations,
+  weights: number[],
+  start: number,
+) {
+  const { domains, change, score } = domainScores(a, b, mode, weights);
   const sketch = (c: ZiweiChart, y: number) => {
     const age = y - c.lunarInfo.lunarYear + 1;
     const dx = c.daXians.find((d) => d.startAge <= age && age <= d.endAge);
@@ -244,6 +268,6 @@ export function relationship(
     domains,
     years,
     change,
-    score: Math.min(100, Math.max(0, Math.round(60 + change))),
+    score,
   };
 }

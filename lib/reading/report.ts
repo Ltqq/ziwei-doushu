@@ -1,4 +1,4 @@
-import { patternReview } from './pattern-review';
+import { classicAudit, patternReview } from './pattern-review';
 import { corpusCompatible, profileLabel } from '../ziwei/profile';
 import { examples } from './catalog';
 import { getLiuYueSiHua, getLiuRiSiHua, getLiuShiSiHua, getYearStemIndex } from '../ziwei/sihua';
@@ -28,8 +28,15 @@ interface RecordV32 {
   shenBranch: number;
   natal: Texts;
   daxian: { age: number[]; b: number; c: Texts }[];
-  liunian: { age: number; palace: string; taisuiPalace: string; c: Texts }[];
-  flow12: { b: number; note: string }[];
+  liunian: {
+    age: number;
+    b: number;
+    palace: string;
+    taisuiBranch: number;
+    taisuiPalace: string;
+    c: Texts;
+  }[];
+  flow12: { b: number; palace: string; major: string[]; note: string }[];
 }
 export type Selection = {
   view: 'mingpan' | 'daxian' | 'liunian';
@@ -51,6 +58,7 @@ export function chartOf(b: BirthInfo) {
       day,
       hour,
       gender,
+      unknownTime: b.unknownTime === true,
       brightnessSchool: b.brightnessSchool,
       geng: b.geng,
       leapMonthPolicy: b.leapMonthPolicy,
@@ -83,6 +91,42 @@ async function loadRecord(chart: ZiweiChart, key: string) {
     const data: RecordV32 = JSON.parse((await promisify(gunzip)(await readFile(file))).toString());
     if (
       data.k !== key ||
+      data.daxian?.length !== 12 ||
+      data.liunian?.length !== 120 ||
+      data.flow12?.length !== 12 ||
+      chart.palaces.some((p) => {
+        const flow = data.flow12.find((f) => f.b === p.branch);
+        const stars = p.stars
+          .filter((s) => s.type === 'major')
+          .map((s) => s.name)
+          .sort();
+        return (
+          flow?.palace !== p.name ||
+          typeof flow.note !== 'string' ||
+          flow.major
+            .map((name) => name.slice(0, 2))
+            .sort()
+            .join() !== stars.join()
+        );
+      }) ||
+      chart.daXians.some((d, i) => {
+        const row = data.daxian[i];
+        return row.b !== d.palaceBranch || row.age[0] !== d.startAge || row.age[1] !== d.endAge;
+      }) ||
+      data.liunian.some((row, i) => {
+        const palace = smallLimit(chart, i + 1);
+        const branch = getYearBranchIndex(chart.lunarInfo.lunarYear + i);
+        return (
+          row.age !== i + 1 ||
+          row.b !== palace.branch ||
+          row.palace !== palace.name ||
+          row.taisuiBranch !== branch ||
+          row.taisuiPalace !== chart.palaces.find((p) => p.branch === branch)?.name
+        );
+      }) ||
+      ![data.natal, ...data.daxian.map((x) => x.c), ...data.liunian.map((x) => x.c)].every(
+        (row) => row && Object.keys(TOPIC_LABEL).every((k) => typeof row[k as TopicKey] === 'string'),
+      ) ||
       data.engine !== 'ouranic-v3.2' ||
       data.wxj !== chart.wuxingJuName ||
       data.mingBranch !== chart.mingGongBranch ||
@@ -119,6 +163,9 @@ function palaceLine(p: Palace) {
 export function facts(c: ZiweiChart) {
   return {
     排盘口径: profileLabel(c.birthInfo),
+    ...(c.birthInfo.unknownTime
+      ? { 时辰说明: '出生时辰未确认，本盘为假设候选，所有推论需注明此限制' }
+      : {}),
     五行局: c.wuxingJuName,
     命宫: BRANCHES[c.mingGongBranch],
     身宫: BRANCHES[c.shenGongBranch],
@@ -195,6 +242,102 @@ function shortPeriods(chart: ZiweiChart, s: Selection, data: RecordV32 | null) {
   });
 }
 
+function adjustYears(c: ZiweiChart, data: RecordV32 | null) {
+  // 一盘可跨多个甲子。以虚岁 1 对应的正文年为锚，只转换带“年”的数字。
+  const anchor = data?.liunian[0].c.overview.match(/(\d{4})\s*年/)?.[1];
+  const shift = anchor ? c.lunarInfo.lunarYear - Number(anchor) : 0;
+  const adjust = (value: string) =>
+    value.replace(/\b(\d{4})(?=\s*年)/g, (_, y) => String(Number(y) + shift));
+  return adjust;
+}
+
+async function sourceFor(c: ZiweiChart, key: string) {
+  if (!corpusCompatible(c.birthInfo)) return { data: null, warning: '' };
+  try {
+    const data = await loadRecord(c, key);
+    return { data, warning: '' };
+  } catch {
+    return {
+      data: null,
+      warning: '本盘公开资料损坏、无法读取或与当前盘不符，已改用本地规则。请重新导入。',
+    };
+  }
+}
+
+export async function searchReadings(
+  c: ZiweiChart,
+  input: { query: string; topic?: TopicKey; view?: Selection['view']; offset?: number },
+) {
+  const { query, topic, view, offset = 0 } = input;
+  if (
+    typeof query !== 'string' ||
+    !query.trim() ||
+    query.length > 40 ||
+    !Number.isInteger(offset) ||
+    offset < 0 ||
+    (topic !== undefined && !Object.hasOwn(TOPIC_LABEL, topic)) ||
+    (view !== undefined && !['mingpan', 'daxian', 'liunian'].includes(view))
+  )
+    throw new InvalidInput('请输入有效的搜索词和范围');
+  const { data, warning } = await sourceFor(c, recordKey(c));
+  const adjust = adjustYears(c, data);
+  const topics = topic ? [topic] : (Object.keys(TOPIC_LABEL) as TopicKey[]);
+  const first = c.lunarInfo.lunarYear;
+  const periods: { view: Selection['view']; year: number; title: string; raw?: Texts }[] = [
+    { view: 'mingpan', year: first, title: '本命', raw: data?.natal },
+    ...c.daXians.map((d) => ({
+      view: 'daxian' as const,
+      year: first + d.startAge - 1,
+      title: '大限 ' + d.startAge + '–' + d.endAge + ' 岁',
+      raw: data?.daxian.find((x) => x.age[0] === d.startAge && x.b === d.palaceBranch)?.c,
+    })),
+    ...Array.from({ length: 120 }, (_, i) => ({
+      view: 'liunian' as const,
+      year: first + i,
+      title: first + i + ' 年 · 虚岁 ' + (i + 1),
+      raw: data?.liunian.find((x) => x.age === i + 1)?.c,
+    })),
+  ];
+  const hits = [];
+  const term = query.trim();
+  // 同一时间词也会出现在前后年的回顾中，优先定位本人查询的年份。
+  const target = term.match(/^(\d{4})\s*年?$/)?.[1];
+  if (target)
+    periods.sort(
+      (a, b) =>
+        Number(b.view === 'liunian' && b.year === +target) -
+        Number(a.view === 'liunian' && a.year === +target),
+    );
+  let total = 0;
+  for (const p of periods) {
+    if (view && view !== p.view) continue;
+    for (const t of topics) {
+      const selection = { year: p.year, view: p.view, topic: t };
+      const raw = p.raw?.[t];
+      const text =
+        p.title +
+        ' · ' +
+        TOPIC_LABEL[t] +
+        '\n' +
+        (raw ? adjust(raw) : derive(c, selection).text).replaceAll('**', '');
+      const needle = target && p.view === 'liunian' && p.year === +target ? target + ' 年' : term;
+      const i = text.indexOf(needle);
+      if (i < 0) continue;
+      if (total++ < offset || hits.length >= 20) continue;
+      hits.push({
+        selection,
+        title: p.title + ' · ' + TOPIC_LABEL[t],
+        imported: !!raw,
+        before: text.slice(Math.max(0, i - 36), i),
+        match: needle,
+        after: text.slice(i + needle.length, i + needle.length + 60),
+      });
+    }
+  }
+  return { total, hits, warning };
+}
+export type ReadingSearch = Awaited<ReturnType<typeof searchReadings>>;
+
 export async function report(c: ZiweiChart, s: Selection) {
   const age = s?.year - c.lunarInfo.lunarYear + 1;
   if (
@@ -210,7 +353,7 @@ export async function report(c: ZiweiChart, s: Selection) {
     throw new InvalidInput('请选择有效的主题和运限');
   const key = recordKey(c);
   const compatible = corpusCompatible(c.birthInfo);
-  const data = compatible ? await loadRecord(c, key) : null;
+  const { data, warning } = await sourceFor(c, key);
   const p = c.palaces.find((p) => p.name === TOPIC_PALACE_NAME[s.topic])!;
   const group = [0, 6, 4, 8].map((n) => c.palaces.find((q) => q.branch === (p.branch + n) % 12)!);
   const dx = getDaXianIndexForYear(c, s.year);
@@ -260,11 +403,7 @@ export async function report(c: ZiweiChart, s: Selection) {
     ),
   );
   const text = (mode === 'mingpan' ? data?.natal : mode === 'daxian' ? ten?.c : annual?.c)?.[s.topic];
-  // 一盘可跨多个甲子。以虚岁 1 对应的正文年为锚，只转换带“年”的数字。
-  const anchor = data?.liunian[0].c.overview.match(/(\d{4})\s*年/)?.[1];
-  const shift = anchor ? c.lunarInfo.lunarYear - Number(anchor) : 0;
-  const adjust = (value: string) =>
-    value.replace(/\b(\d{4})(?=\s*年)/g, (_, y) => String(Number(y) + shift));
+  const adjust = adjustYears(c, data);
   const local = derive(c, s);
   const patterns = detectPatterns(c);
   return {
@@ -276,14 +415,16 @@ export async function report(c: ZiweiChart, s: Selection) {
     lines: group.map(palaceLine),
     sources,
     periods: shortPeriods(c, s, data),
-    imported: !!data,
+    warning,
+    imported: !!text,
     source: text ? 'Ouranic · final-edition v3.2' : '本地规则解读',
     local,
     text: text ? adjust(text) : local.text,
     patternReview: patternReview(c, s.year, patterns),
+    classicAudit: classicAudit(c),
     patterns: patterns.map((p) =>
       [
-        p.name + ' · ' + p.description,
+        p.name + (p.source?.includes('·卷一·') ? ' · 条文判定 · ' : ' · 组合参考 · ') + p.description,
         ...(
           [
             ['成立', p.conditions?.required],
@@ -352,7 +493,19 @@ export function compare(a: ZiweiChart, b: ZiweiChart) {
     );
   });
   return (
-    matchSummary(a, b, a.lunarInfo.lunarYear + a.currentAge - 1) +
+    (a.birthInfo.unknownTime || b.birthInfo.unknownTime
+      ? '**时辰待核实，以下仅为子时示例盘对照。请同时查看候选范围。**\n\n'
+      : '') +
+    matchSummary(
+      a,
+      b,
+      Math.max(
+        a.lunarInfo.lunarYear,
+        b.lunarInfo.lunarYear,
+        a.lunarInfo.lunarYear + a.currentAge - 1,
+        b.lunarInfo.lunarYear + b.currentAge - 1,
+      ),
+    ) +
     '\n\n' +
     dimensionSummary(a, b) +
     '\n\n' +

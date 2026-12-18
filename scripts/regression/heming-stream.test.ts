@@ -26,7 +26,7 @@ async function consume(chunks: Uint8Array[]) {
   let failed = false;
   await moduleExports.makeRun({
     chartA: {}, chartB: {}, formA: form, formB: form,
-    generateChart: async () => ({}), formToBirthInfo: () => ({}),
+    generateChart: async () => ({birthInfo:form}), formToBirthInfo: () => ({}),
     setChartA: noop, setChartB: noop, setFormError: noop, setAnalyzing: noop,
     setAnalysis: (value: string) => { text = value; },
     setAnalysisError: (value: boolean) => { failed = value; },

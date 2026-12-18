@@ -9,7 +9,7 @@ import { timeline, perspectives } from './explore';
 import { verifyAnswer } from './verify';
 import { events } from './events';
 import { corpusCompatible } from '../ziwei/profile';
-import { chartOf, compare, facts, InvalidInput, report, type Selection } from './report';
+import { searchReadings, chartOf, compare, facts, InvalidInput, report, type Selection } from './report';
 import { rankedClassics } from './retrieve';
 import { TOPIC_LABEL, type TopicKey } from '../ziwei/db-analysis';
 import type { ZiweiChart } from '../ziwei/types';
@@ -490,7 +490,7 @@ function streamAI(
   );
 }
 
-export async function handle(req: Request, mode: 'reading' | 'interpret' | 'heming') {
+export async function handle(req: Request, mode: 'reading' | 'interpret' | 'heming' | 'search') {
   try {
     if (!req.headers.get('content-type')?.includes('application/json'))
       throw new InvalidInput('需要 JSON 请求');
@@ -514,6 +514,10 @@ export async function handle(req: Request, mode: 'reading' | 'interpret' | 'hemi
       );
     }
     const chart = chartOf(input.birthInfo ?? input.chart?.birthInfo);
+    if (mode === 'search')
+      return Response.json(await searchReadings(chart, input), {
+        headers: { 'Cache-Control': 'no-store' },
+      });
     const s: Selection = input.selection ?? {
       topic: 'overview',
       view: 'mingpan',
@@ -545,6 +549,7 @@ export async function handle(req: Request, mode: 'reading' | 'interpret' | 'hemi
         ...facts(chart),
         阅读: {
           ...reading,
+          classicAudit: undefined,
           examples: undefined,
           key: undefined,
           研究: reading.local.research,

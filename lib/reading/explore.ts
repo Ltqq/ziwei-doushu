@@ -117,6 +117,7 @@ export type LifeEvent = {
   note: string;
   weight?: number;
   holdout?: boolean;
+  quiet?: boolean;
 };
 const lastYear = (e: LifeEvent) => e.endYear ?? e.year;
 const overlap = (a: LifeEvent, b: LifeEvent) =>
@@ -125,30 +126,44 @@ const overlap = (a: LifeEvent, b: LifeEvent) =>
   b.year <= lastYear(a);
 export function rankHours(charts: ZiweiChart[], events: LifeEvent[]) {
   const unique: LifeEvent[] = [];
+  const eligible = events.filter((e) =>
+    charts.every((c) => e.year >= c.lunarInfo.lunarYear && lastYear(e) < c.lunarInfo.lunarYear + 120),
+  );
+  const reserved = eligible.filter((e) => e.holdout);
   // Reserve overlapping evidence for verification, never let it affect the ranking.
-  for (const e of [...events].sort(
+  for (const e of eligible.sort(
     (a, b) => Number(!!b.holdout) - Number(!!a.holdout) || (b.weight ?? 1) - (a.weight ?? 1),
   )) {
+    if (!e.holdout && reserved.some((x) => overlap(x, e))) continue;
     if (!unique.some((x) => overlap(x, e))) unique.push(e);
   }
   return charts
-    .map((c) => {
+    .map((c, index) => {
       const rows = unique.map((e) => {
         const years = timeline(c, e.topic, e.year, lastYear(e) - e.year + 1);
         const hits = years.filter((y) => y.signals.length);
         const signals = hits.flatMap((y) =>
           y.signals.map((t) => (years.length > 1 ? y.year + ' · ' + t : t)),
         );
-        return { ...e, signals, points: ((e.weight ?? 1) * hits.length) / years.length };
+        const matched = e.quiet ? years.length - hits.length : hits.length;
+        return {
+          ...e,
+          signals,
+          matched,
+          duration: years.length,
+          points: ((e.weight ?? 1) * matched) / years.length,
+        };
       });
       const matches = rows.filter((e) => !e.holdout),
         validation = rows.filter((e) => e.holdout);
       return {
+        index,
+        skipped: events.length - unique.length,
         hour: c.birthInfo.hour,
         matches,
         validation,
         score: matches.reduce((sum, e) => sum + e.points, 0),
-        hits: matches.filter((m) => m.signals.length).length,
+        hits: matches.filter((m) => m.matched).length,
       };
     })
     .sort((a, b) => b.score - a.score || b.hits - a.hits);
@@ -157,7 +172,11 @@ export function rankHours(charts: ZiweiChart[], events: LifeEvent[]) {
 export function followUp(charts: ZiweiChart[], events: LifeEvent[], through: number) {
   const topics: TopicKey[] = ['career', 'move', 'love', 'home', 'children', 'family'];
   const candidates = [];
-  for (let year = through; year >= Math.max(charts[0].lunarInfo.lunarYear, through - 19); year--) {
+  for (
+    let year = through;
+    year >= Math.max(...charts.map((c) => c.lunarInfo.lunarYear), through - 19);
+    year--
+  ) {
     for (const topic of topics) {
       if (events.some((e) => overlap(e, { topic, year, note: '' }))) continue;
       const count = charts.filter((c) => annual(c, topic, year).signals.length).length;
@@ -166,4 +185,15 @@ export function followUp(charts: ZiweiChart[], events: LifeEvent[], through: num
     }
   }
   return candidates.sort((a, b) => a.balance - b.balance)[0];
+}
+
+export function stability(rows: ReturnType<typeof rankHours>) {
+  const [top] = rows;
+  if (!top) return null;
+  const tied = rows.filter((r) => Math.abs(top.score - r.score) < 1e-9);
+  if (tied.length > 1) return { tied: tied.length, fragile: [] };
+  const fragile = top.matches.filter((m, i) =>
+    rows.slice(1).some((r) => r.score - r.matches[i].points >= top.score - m.points - 1e-9),
+  );
+  return { tied: 1, fragile };
 }

@@ -1,3 +1,4 @@
+import {offsetsAt} from './timezone';
 import type { BirthFormState } from '@/components/BirthForm';
 import type { BirthInfo } from './types';
 import { calculateTrueSolarTime, resolveZiweiDayOffset, shiftGregorianDate } from './true-solar-time';
@@ -30,10 +31,15 @@ export function formToBirthInfo(form: BirthFormState): BirthInfo {
   let y = parseInt(form.year) || 0;
   let m = parseInt(form.month) || 0;
   let d = parseInt(form.day) || 0;
+  const clockSource = {year:y,month:m,day:d,utcOffsetMinutes:form.utcOffsetMinutes,
+    zone:form.zone,lateZishi:form.lateZishi,
+    minute:form.unknownTime?undefined:Number(form.clockHour)*60+Number(form.clockMinute)};
   let hour = 0;
 
   // 晚子时换日按真太阳时判定，与时辰支同一口径（见 true-solar-time.ts 的 resolveZiweiDayOffset）。
   if (!form.unknownTime) {
+    if(form.zone&& !offsetsAt(form.zone,y,m,d,+form.clockHour,+form.clockMinute).includes(form.utcOffsetMinutes!))
+      throw Error('请重新选择出生日期对应的历史时区偏移');
     const solar = formToTrueSolarTime(form);
     hour = solar.branch;
     const dayOffset = resolveZiweiDayOffset(solar,form.lateZishi);
@@ -44,7 +50,7 @@ export function formToBirthInfo(form: BirthFormState): BirthInfo {
 
   return {
     year: y, month: m, day: d,
-    hour,
+    hour, clockSource, unknownTime:form.unknownTime,
     gender: form.gender,
     ...(form.leapMonthPolicy ? {leapMonthPolicy:form.leapMonthPolicy}:{}),
     name: form.name || undefined,

@@ -77,6 +77,9 @@ export default function Offline() {
             value={c.birthInfo}
             onApply={(p) => setChart(generateChart({ ...c.birthInfo, ...p }))}
           />
+          {c.birthInfo.unknownTime && (
+            <p role="status">时辰不详，当前为子时示例盘。联网后可在档案与校时比较候选。</p>
+          )}
           <small>{profileLabel(c.birthInfo)}</small>
           <ChartBoard
             chart={c}

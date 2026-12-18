@@ -326,6 +326,7 @@ export function ExportStudy({ chart: c, s }: Pick<Props, 'chart' | 's'>) {
           });
       }
     const note =
+      (c.birthInfo.unknownTime ? '时辰待核实，当前为候选盘。' : '') +
       profileLabel(c.birthInfo) +
       '。仅供传统文化研读。未包含姓名、出生地及私人笔记，年份与盘面仍可能关联个人。';
     download(

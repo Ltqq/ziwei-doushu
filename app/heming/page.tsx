@@ -112,10 +112,13 @@ export default function HemingPage() {
       setChartA(cA);
       setChartB(cB);
 
+      function publicBirth({year,month,day,hour,gender,unknownTime,geng,brightnessSchool,leapMonthPolicy}:BirthInfo) {
+        return {year,month,day,hour,gender,unknownTime,geng,brightnessSchool,leapMonthPolicy};
+      }
       const res = await fetch('/api/heming', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chartA: {birthInfo:cA.birthInfo}, chartB: {birthInfo:cB.birthInfo}, question: q ?? undefined }),
+        body: JSON.stringify({ chartA: {birthInfo:publicBirth(cA.birthInfo)}, chartB: {birthInfo:publicBirth(cB.birthInfo)}, question: q ?? undefined }),
       });
       if (res.status === 503) { setApiMissing(true); throw new Error('api-missing'); }
       if (!res.ok || !res.body) throw new Error();
@@ -145,7 +148,8 @@ export default function HemingPage() {
       }
       // scroll to analysis
       setTimeout(() => analysisRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-    } catch {
+    } catch (error) {
+      if(error instanceof Error&&error.message.includes('时区偏移'))setFormError(error.message);
       setAnalysisError(true);
     } finally {
       setAnalyzing(false);

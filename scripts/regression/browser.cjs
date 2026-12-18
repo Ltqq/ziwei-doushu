@@ -61,6 +61,9 @@ const { chromium } = require('playwright'),
     await click('退一步');
     await p.locator('summary').filter({ hasText: '格局条件与运限对照' }).click();
     await wait('三奇加会 ·');
+    await click('《全书》四表 · 49 条逐项核对');
+    await p.getByLabel('查格名或条件').fill('风云际会');
+    await wait('1. 风云际会');
     await click('飞入');
     await click('飞出');
     await click('双盘对照');
@@ -108,6 +111,19 @@ const { chromium } = require('playwright'),
     await wait('2027 年已记录');
     await click('十年时间轴');
     await wait('◆ 已记录');
+    await click('档案与校时');
+    await click('按钟表时间比较');
+    await wait('13 个候选');
+    await p.locator('.toolbox details').first().locator('summary').click();
+    await click('用此候选看全盘');
+    await wait('正在查看候选盘');
+    await click('返回原盘');
+    await click('搜本盘');
+    await p.getByLabel('本盘关键词').fill('2027年');
+    await p.getByLabel('检索运限').selectOption('liunian');
+    await click('搜索解读');
+    await p.locator('.toolbox article button').first().click();
+    await wait('2027 年 · 虚岁 44');
     console.log('journal');
     await click('完整报告');
     await wait('十二宫星曜');
@@ -125,6 +141,7 @@ const { chromium } = require('playwright'),
       '十年时间轴',
       '档案与校时',
       '流派与古籍',
+      '搜本盘',
       '完整报告',
     ]) {
       await click(t);
@@ -143,6 +160,10 @@ const { chromium } = require('playwright'),
     await click('合作伙伴');
     await wait('合作伙伴 · 专题分');
     await width('heming');
+    await p.locator('form').first().getByLabel(/时辰不详/).check();
+    await click('重新对照双方盘面');
+    await wait('种有效盘面组合');
+    await width('unknown');
     await p.goto(url + '/offline');
     await p.waitForTimeout(1200);
     await click('保存离线包');

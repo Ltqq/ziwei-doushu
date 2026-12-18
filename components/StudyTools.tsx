@@ -1,4 +1,5 @@
 'use client';
+import ReadingFinder from './ReadingFinder';
 import { profileLabel } from '@/lib/ziwei/profile';
 import { Paths, Schools, Contrast, ExportStudy, download } from './StudyLab';
 import { useState, useMemo, useEffect } from 'react';
@@ -7,12 +8,21 @@ import { BRANCHES } from '@/lib/ziwei/constants';
 import { generateChart } from '@/lib/ziwei/algorithm';
 import type { ZiweiChart } from '@/lib/ziwei/types';
 import type { Selection } from '@/lib/reading/report';
-import { timeline, perspectives, rankHours, followUp, type LifeEvent } from '@/lib/reading/explore';
+import { clockCandidates, invariantPalaces, type Candidate } from '@/lib/reading/candidates';
+import {
+  stability,
+  timeline,
+  perspectives,
+  rankHours,
+  followUp,
+  type LifeEvent,
+} from '@/lib/reading/explore';
 import { LifeGraph, CalendarTable } from './YearReview';
 import { derive, major } from '@/lib/reading/rules';
 
 const topics = Object.keys(TOPIC_LABEL) as TopicKey[];
 type Props = {
+  selectCandidate: (next: ZiweiChart, desc: string) => void;
   masked?: boolean;
   chart: ZiweiChart;
   s: Selection;
@@ -24,6 +34,7 @@ export function dossier(c: ZiweiChart) {
   return (
     'ziwei:study:' +
     [year, month, day, hour, gender].join('-') +
+    (c.birthInfo.unknownTime ? '-candidate' : '') +
     (c.birthInfo.leapMonthPolicy && c.birthInfo.leapMonthPolicy !== 'split'
       ? '-' + c.birthInfo.leapMonthPolicy
       : '')
@@ -41,7 +52,7 @@ export function saveSnapshot(c: ZiweiChart, title: string, text: string) {
   );
   window.dispatchEvent(new Event('study-saved'));
 }
-function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
+function Journal({ chart, s, selectCandidate }: Pick<Props, 'chart' | 's' | 'selectCandidate'>) {
   const key = dossier(chart);
   const [notes, setNotes] = useState<Snapshot[]>([]);
   const [events, setEvents] = useState<LifeEvent[]>([]);
@@ -56,7 +67,38 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
   const [error, setError] = useState('');
   const [replay, setReplay] = useState(-1);
   const [ranking, setRanking] = useState<ReturnType<typeof rankHours>>([]);
-  const [preview, setPreview] = useState<ZiweiChart>();
+  const [preview, setPreview] = useState<number>();
+  const [quiet, setQuiet] = useState(false);
+  const [from, setFrom] = useState('00:00');
+  const [to, setTo] = useState('23:59');
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const test = stability(ranking);
+  function clearComparison() {
+    setRanking([]);
+    setCandidates([]);
+    setQuestion(undefined);
+    setPreview(undefined);
+    setError('');
+  }
+  function compare(list: Candidate[]) {
+    clearComparison();
+    if (!list.length) {
+      setError('这一时段没有有效的当地钟表时间。');
+      return;
+    }
+    const charts = list.map((x) => x.chart);
+    const ranked = rankHours(charts, events);
+    setCandidates(list);
+    setRanking(ranked);
+    if (ranked.length > 1 && ranked[0].matches.length)
+      setQuestion(
+        followUp(
+          ranked.slice(0, 4).map((r) => charts[r.index]),
+          events,
+          Math.min(first + 119, first + chart.currentAge - 2),
+        ),
+      );
+  }
   const first = chart.lunarInfo.lunarYear;
   useEffect(() => {
     function refresh() {
@@ -79,10 +121,7 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
       setNotes(notes);
       setError('');
       setReplay(-1);
-      setRanking([]);
-      setRanking([]);
-      setQuestion(undefined);
-      setPreview(undefined);
+      clearComparison();
       setNote('');
     } catch {
       setError('保存失败，请检查浏览器可用空间。');
@@ -98,7 +137,10 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
         onSubmit={(e) => {
           e.preventDefault();
           write(
-            [...events, { year, topic, note, weight, holdout, endYear: until ? Number(until) : year }],
+            [
+              ...events,
+              { year, topic, note, weight, holdout, quiet, endYear: until ? Number(until) : year },
+            ],
             notes,
           );
         }}
@@ -148,12 +190,17 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
             <option value="2">重要 ×2</option>
             <option value="3">关键 ×3</option>
           </select>
+          <label>
+            <input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
+            该主题无明显变化
+          </label>
           <button>保存事件</button>
         </nav>
       </form>
       {events.map((e, i) => (
         <p key={i}>
           {e.holdout ? '复核 · ' : ''}
+          {e.quiet ? '平稳 · ' : ''}
           {e.year}
           {e.endYear && e.endYear !== e.year ? '–' + e.endYear : ''} · {TOPIC_LABEL[e.topic]}　{e.note}
           　×{e.weight ?? 1}　<button onClick={() => setReplay(i === replay ? -1 : i)}>复盘当年</button>
@@ -178,65 +225,136 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
           )}
         </p>
       ))}
+      <h3>比较候选盘</h3>
       <p>
-        固定当前校正后的排盘日，比较十二时支。同宫时间重叠优先保留复核事件，同类再取最高权重。区间按命中年份占比折算，复核事件不参与排序，大限、小限、太岁或流年四化任一直接入宫即算命中。按命中的权重之和排序。只用于比较，不能据此确定出生时间。
+        可按出生当天的钟表时间逐分钟换算。按校正后的日期与时支合并同盘。时区沿用起盘设置，有历史时区时跳过不存在的时间，重复时段分别换算。起止时间均包含在内。
       </p>
       <nav>
+        <label>
+          最早{' '}
+          <input
+            type="time"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              clearComparison();
+            }}
+          />
+        </label>
+        <label>
+          最晚{' '}
+          <input
+            type="time"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              clearComparison();
+            }}
+          />
+        </label>
         <button
-          disabled={!events.length}
           onClick={() => {
-            const candidates = BRANCHES.map((_, hour) => generateChart({ ...chart.birthInfo, hour }));
-            const ranked = rankHours(candidates, events);
-            setRanking(ranked);
-            setQuestion(
-              followUp(
-                ranked.slice(0, 4).map((r) => candidates[r.hour]),
-                events,
-                Math.min(first + 119, first + chart.currentAge - 2),
-              ),
-            );
+            const minute = (v: string) => +v.slice(0, 2) * 60 + +v.slice(3);
+            if (!from || !to || minute(from) > minute(to)) {
+              setError('请在同一出生日期内选择有效的起止时间。');
+              return;
+            }
+            compare(clockCandidates(chart, minute(from), minute(to)));
           }}
+        >
+          按钟表时间比较
+        </button>
+        <button
+          onClick={() =>
+            compare(
+              BRANCHES.map((_, hour) => ({
+                chart: generateChart({ ...chart.birthInfo, hour }),
+                label: '',
+              })),
+            )
+          }
         >
           比较十二时辰
         </button>
       </nav>
-      {!!ranking.length && ranking[0].matches.length === 0 && (
-        <p>没有可用于排序的独立事件，以下仅按时支显示。</p>
-      )}
-      {question && ranking[0].matches.length > 0 && (
-        <p>
-          可进一步回忆 {question.year} 年的{TOPIC_LABEL[question.topic]}
-          是否有明确变化。前四个候选时辰中有 {question.count}{' '}
-          个显示直接引动。请按实际经历记录，避免为迎合结果而补写。
-        </p>
+      <p>
+        「比较十二时辰」固定校正后的排盘日。两种比较均先保留复核区间，其余同宫重叠记录按权重取舍。区间按符合记录的年份占比折算，平稳期按没有直接入宫计算。复核不加分。仅比较规则，分数不能确定出生时间。
+      </p>
+      {ranking.length > 0 && (
+        <>
+          <p>
+            {ranking.length} 个候选 · {ranking[0].matches.length} 条用于排序，
+            {ranking[0].validation.length} 条复核，{ranking[0].skipped} 条因重叠或超出共同年份范围跳过。
+          </p>
+          {!ranking[0].matches.length ? (
+            <p>没有独立排序事件，候选按原顺序展示。</p>
+          ) : ranking.length === 1 ? (
+            <p>该范围只有一个候选，无法比较。</p>
+          ) : test && test.tied > 1 ? (
+            <p>最高分并列 {test.tied} 个候选，不区分先后。</p>
+          ) : (
+            test && (
+              <p>
+                逐条去掉排序事件后，
+                {test.fragile.length
+                  ? '以下事件会改变第一名或使其并列：' +
+                    test.fragile.map((e) => e.year + ' 年 ' + TOPIC_LABEL[e.topic]).join('、')
+                  : '第一名保持不变。'}{' '}
+              </p>
+            )
+          )}
+          {question && ranking[0].matches.length > 0 && (
+            <p>
+              可进一步回忆 {question.year} 年的{TOPIC_LABEL[question.topic]}是否有变化。优先比较的{' '}
+              {Math.min(ranking.length, 4)} 个候选中有 {question.count} 个出现直接入宫。
+            </p>
+          )}
+          <section>
+            <h3>哪些宫位受时辰影响</h3>
+            {invariantPalaces(candidates.map((x) => x.chart)).map((x) => (
+              <p key={x.name}>
+                {x.name} ·{' '}
+                {x.variants.length === 1 ? '一致 ' + x.variants[0] : x.variants.length + ' 种主星组合'}
+              </p>
+            ))}
+          </section>
+          <p>切换候选会清空未保存对话，原盘档案仍保留。请先保存需要的解读。</p>
+        </>
       )}
       {ranking.map((r) => (
-        <details key={r.hour}>
+        <details key={r.index}>
           <summary>
+            {candidates[r.index].label ? candidates[r.index].label + ' · ' : ''}
             {BRANCHES[r.hour]}时 · 命中 {r.hits} / {r.matches.length} · 加权 {+r.score.toFixed(2)} 分
             {r.validation.length
-              ? ' · 独立复核 ' +
-                r.validation.filter((v) => v.signals.length).length +
-                '/' +
-                r.validation.length
+              ? ' · 独立复核 ' + r.validation.filter((v) => v.matched).length + '/' + r.validation.length
               : ''}
           </summary>
           {[...r.matches, ...r.validation].map((m, i) => (
             <p key={i}>
               {m.holdout ? '复核 ' : ''}
-              {m.year}
+              {m.quiet ? '平稳 ' : ''}符合 {m.matched}/{m.duration} 年 ·{m.year}
               {m.endYear && m.endYear !== m.year ? '–' + m.endYear : ''} · {TOPIC_LABEL[m.topic]} ×
               {m.weight ?? 1} · {m.signals.join('、') || '未见直接入宫'}
             </p>
           ))}
           <nav>
-            <button onClick={() => setPreview(generateChart({ ...chart.birthInfo, hour: r.hour }))}>
-              查看候选主星
+            <button onClick={() => setPreview(r.index)}>查看候选主星</button>
+            <button
+              onClick={() => {
+                const x = candidates[r.index];
+                selectCandidate(
+                  { ...x.chart, birthInfo: { ...x.chart.birthInfo, unknownTime: true } },
+                  x.label || BRANCHES[r.hour] + '时',
+                );
+              }}
+            >
+              用此候选看全盘
             </button>
           </nav>
-          {preview?.birthInfo.hour === r.hour && (
+          {preview === r.index && (
             <p>
-              {preview.palaces
+              {candidates[r.index].chart.palaces
                 .map((p) => p.name + (p.isEmpty ? '借' : '坐') + major(p).join('、'))
                 .join(' · ')}
             </p>
@@ -286,6 +404,7 @@ function Journal({ chart, s }: Pick<Props, 'chart' | 's'>) {
                       topics.includes(x.topic) &&
                       typeof x.note === 'string' &&
                       [1, 2, 3].includes(x.weight ?? 1) &&
+                      (x.quiet === undefined || typeof x.quiet === 'boolean') &&
                       (x.holdout === undefined || typeof x.holdout === 'boolean'),
                   )
                 )
@@ -355,7 +474,9 @@ function Report({ chart: c, s, masked }: Pick<Props, 'chart' | 's' | 'masked'>) 
               (b.gender === 'male' ? '男' : '女')}{' '}
           · {c.wuxingJuName} · 命宫在{BRANCHES[c.mingGongBranch]} · 身宫在{BRANCHES[c.shenGongBranch]}
         </p>
-        <p>{profileLabel(b)}</p>
+        <p>
+          {profileLabel(b)} {b.unknownTime ? '· 时辰待核实，当前为候选盘' : ''}
+        </p>
         <h2>十二宫星曜</h2>
         <div className="folio-grid">
           {c.palaces.map((p) => (
@@ -417,7 +538,7 @@ function Report({ chart: c, s, masked }: Pick<Props, 'chart' | 's' | 'masked'>) 
     </div>
   );
 }
-export default function StudyTools({ masked, chart, s, change }: Props) {
+export default function StudyTools({ masked, chart, s, change, selectCandidate }: Props) {
   const [markers, setMarkers] = useState<LifeEvent[]>([]);
   const [tab, setTab] = useState('');
   const first = chart.lunarInfo.lunarYear;
@@ -452,6 +573,7 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
           '双盘对照',
           '流派与古籍',
           '档案与校时',
+          '搜本盘',
           '完整报告',
         ].map((t) => (
           <button
@@ -653,7 +775,20 @@ export default function StudyTools({ masked, chart, s, change }: Props) {
               ))}
             </>
           )}
-          {tab === '档案与校时' && <Journal chart={chart} s={s} />}
+          {tab === '档案与校时' && <Journal chart={chart} s={s} selectCandidate={selectCandidate} />}
+          {tab === '搜本盘' && (
+            <ReadingFinder
+              chart={chart}
+              s={s}
+              open={(patch) => {
+                change(patch);
+                setTab('');
+                requestAnimationFrame(() =>
+                  document.getElementById('board')?.scrollIntoView({ block: 'start' }),
+                );
+              }}
+            />
+          )}
           {tab === '完整报告' && (
             <>
               <nav className="no-print">

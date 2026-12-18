@@ -1,4 +1,5 @@
 'use client';
+import ClassicAudit from './ClassicAudit';
 import { corpusCompatible } from '@/lib/ziwei/profile';
 import { useEffect, useState, useRef } from 'react';
 import type { ZiweiChart } from '@/lib/ziwei/types';
@@ -63,6 +64,7 @@ export default function InsightPanel({
       day,
       hour,
       gender,
+      unknownTime: chart.birthInfo.unknownTime,
       geng: chart.birthInfo.geng,
       brightnessSchool: chart.birthInfo.brightnessSchool,
       leapMonthPolicy: chart.birthInfo.leapMonthPolicy,
@@ -245,9 +247,26 @@ export default function InsightPanel({
                 加入主星倾向导语（实验）
               </label>
             )}
+            {reading.warning && <p role="status">{reading.warning}</p>}
             <Article text={reading.text} />
             <details>
               <summary>格局条件与运限对照 · {selection.year}</summary>
+              {reading.patternReview.differences.map((t) => (
+                <p key={t}>{t}</p>
+              ))}
+              <h3>定杂局 · 当前运限</h3>
+              {reading.patternReview.windows.length === 0 && <p>所选年份没有符合条件的运限格。</p>}
+              {reading.patternReview.windows.map((x, i) => (
+                <p key={i}>
+                  {x.name} · {x.unit} {x.startAge}–{x.endAge} 岁 · {x.palaceName}
+                  {x.status === 'disputed' ? '（存疑读法）' : ''} {x.detail}
+                </p>
+              ))}
+              <ClassicAudit
+                audit={reading.classicAudit}
+                age={selection.year - chart.lunarInfo.lunarYear + 1}
+              />
+              <h3>常用组合 · 宽松口径</h3>
               <p>按命宫三方四正实坐星曜核对五组基本条件。缺项列出未满足的条件。</p>
               {reading.patternReview.checks.map((x) => (
                 <p key={x.name}>

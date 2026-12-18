@@ -1,6 +1,6 @@
 // 每个参数是一个排盘页给出的公开盘键，不接收姓名或原始生日。
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
@@ -48,7 +48,7 @@ async function asset(name, hash) {
     }
     if (digest.digest('hex') !== hash) throw Error(name + ' 校验失败，请移除损坏文件并重试');
     if (source === temp) await rename(temp, path);
-    return path;
+    return realpath(path);
   } finally {
     await rm(temp, { force: true });
   }

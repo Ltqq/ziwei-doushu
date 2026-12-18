@@ -20,6 +20,7 @@ export interface BirthFormState {
   city: string;
   longitude: number;
   utcOffsetMinutes?: number;
+  zone?: string;
   lateZishi?: 'current-day'|'next-day';
   leapMonthPolicy?: BirthInfo['leapMonthPolicy'];
   gender: 'male' | 'female';
@@ -60,11 +61,12 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
     province: initialData?.province ?? '',
     city: initialData?.city ?? '',
     utcOffsetMinutes: initialData?.utcOffsetMinutes,
+    zone:initialData?.zone,
     longitude: initialData?.longitude ?? 120,
     gender: initialData?.gender ?? 'male',
   });
 
-  const [zone,setZone]=useState('')
+  const [zone,setZone]=useState(initialData?.zone??'')
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
@@ -117,7 +119,8 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
     if(!zone||!isValidDate(y,m,d))return []
     try{return offsetsAt(zone.trim(),y,m,d,+form.clockHour,+form.clockMinute)}catch{return []}
   },[zone,y,m,d,form.clockHour,form.clockMinute])
-  const hasError = Object.values(errors).some(Boolean);
+  const staleOffset=!!form.zone&&(zone.trim()!==form.zone||(!form.unknownTime&&!offsets.includes(form.utcOffsetMinutes!)));
+  const hasError = Object.values(errors).some(Boolean)||staleOffset;
 
   // ─── 完成度（用于进度条） ────────────────────────────────
   const steps = [
@@ -142,7 +145,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
   const handleProvince = (prov: string) => {
     const provData = PROVINCES.find(p => p.name === prov);
     const firstCity = provData?.cities[0];
-    setForm({ ...form, province: prov, utcOffsetMinutes: undefined, city: firstCity?.name || '', longitude: firstCity?.longitude ?? 120 });
+    setForm({ ...form, province: prov, zone:undefined, utcOffsetMinutes: undefined, city: firstCity?.name || '', longitude: firstCity?.longitude ?? 120 });
   };
 
   const handleCity = (cityName: string) => {
@@ -342,13 +345,14 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
           <input style={inputStyle} placeholder="输入城市中文名或英文名" value={search} onChange={e=>setSearch(e.target.value)}/>
           {unavailable&&<p>需在服务器运行 node scripts/import-readings.mjs --locations</p>}
           {places.map((p,i)=><button type="button" key={i} style={{display:'block',textAlign:'left',padding:6}} onClick={()=>{
-            setForm({...form,province:p.region,city:p.city,longitude:p.lon,utcOffsetMinutes:p.utcOffsetMin});setSearch('');
+            setForm({...form,province:p.region,zone:undefined,city:p.city,longitude:p.lon,utcOffsetMinutes:p.utcOffsetMin});setSearch('');
           }}>{p.region} · {p.city} · UTC {p.utcOffsetMin/60}</button>)}
           <p>地点数据来自 Ouranic / GeoNames（CC BY 4.0）。默认使用标准时区。输入当地钟表时间时，可在下方核对历史时差。</p>
           <label>历史时区查询 <input placeholder="如 Asia/Shanghai" value={zone} onChange={e=>setZone(e.target.value)}/></label>
           {zone&&<p>请先选定出生地和钟表时间。{offsets.length===0?'请检查日期、时区名或夏令时跳过的时段。':offsets.length===2?'这个钟点出现两次，请按出生记录选择。':'按出生日期核算，已包含当地夏令时。'}</p>}
-          {offsets.map((offset,i)=><button type="button" key={offset} disabled={!form.province} onClick={()=>setForm({...form,utcOffsetMinutes:offset})}>{i?'第二次 · ':''}采用 UTC {+(offset/60).toFixed(4)} 小时</button>)}
+          {offsets.map((offset,i)=><button type="button" key={offset} disabled={!form.province} onClick={()=>setForm({...form,zone:zone.trim(),utcOffsetMinutes:offset})}>{i?'第二次 · ':''}采用 UTC {+(offset/60).toFixed(4)} 小时</button>)}
           {zone&&<p>修改日期、地点或钟点后请重新选择偏移。</p>}
+          {staleOffset&&<p role="alert">时区或当地时间已变化，请重新选择有效偏移或清除地点。</p>}
           {form.utcOffsetMinutes!=null&&<button type="button" onClick={()=>handleProvince('')}>清除地点</button>}
         </details>
         <AnimatePresence mode="wait">
@@ -421,7 +425,7 @@ export default function BirthForm({ onSubmit, loading, initialData, onFormSave, 
             style={{ width: '14px', height: '14px', borderRadius: '4px', cursor: 'pointer' }}
           />
           <span style={{ fontSize: '10px', color: isDark ? 'rgba(165,185,210,0.7)' : 'rgba(140,100,20,0.45)' }}>
-            不知道出生时间，以子时（23:00–01:00）起盘
+            时辰不详，先用子时示例盘，结果仅供候选对照
           </span>
         </label>
       </div>
