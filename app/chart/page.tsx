@@ -1,63 +1,70 @@
 'use client';
+import LocalArchive from '@/components/LocalArchive';
 import { useState } from 'react';
-import BirthForm from '@/components/BirthForm';
-import ChartBoard from '@/components/ChartBoard';
-import InsightPanel from '@/components/InsightPanel';
+import BirthForm, { type BirthFormState } from '@/components/BirthForm';
 import { generateChart } from '@/lib/ziwei/algorithm';
-import type { BirthInfo, ZiweiChart, Palace } from '@/lib/ziwei/types';
+import { useHistory } from '@/lib/ziwei/history';
+import { formToBirthInfo } from '@/lib/ziwei/share';
+import type { ZiweiChart } from '@/lib/ziwei/types';
 
-/**
- * 命盘页 —— 开源版「排盘引擎 Demo」
- *
- * 这是一个最小可运行示例：用本仓库的排盘引擎 generateChart() 配合基础 UI
- * 组件，渲染一张完整紫微命盘 + 基础解读，并支持本命 / 大限 / 流年切换。
- *
- * 说明：线上商业版的完整交互界面（重设计的新 UI、AI 流式解读、合盘、分享
- * 卡片等）不在开源范围内；但排盘内核——安星算法、四化、格局识别、古籍库——
- * 完全开放（见 lib/ziwei/*），可自由二次开发出你自己的界面。
- */
+import { Workspace } from '@/components/Workspace';
 export default function ChartPage() {
   const [chart, setChart] = useState<ZiweiChart | null>(null);
-  const [selectedPalace, setSelectedPalace] = useState<Palace | null>(null);
-
-  // ── 未起盘：展示出生信息表单 ──
-  if (!chart) {
-    return (
-      <main style={{ maxWidth: 720, margin: '0 auto', padding: '48px 20px' }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 8 }}>紫微斗数排盘</h1>
-        <p style={{ color: '#888', marginBottom: 32, fontSize: 14, lineHeight: 1.7 }}>
-          输入出生年月日时，开源排盘引擎即时生成命盘。
-          <br />
-          （本页为引擎 Demo，完整商业版界面不在开源范围；排盘内核完全开放。）
-        </p>
-        <BirthForm onSubmit={(info: BirthInfo) => setChart(generateChart(info))} />
-      </main>
-    );
-  }
-
-  // ── 已起盘：命盘 + 解读 ──
+  const [form, setForm] = useState<BirthFormState | null>(null);
+  const [query, setQuery] = useState('');
+  const [remember, setRemember] = useState(false);
+  const { history, save, remove } = useHistory();
+  if (chart) return <Workspace chart={chart} reset={() => setChart(null)} />;
   return (
-    <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 16px' }}>
-      <button
-        type="button"
-        onClick={() => { setChart(null); setSelectedPalace(null); }}
-        style={{
-          marginBottom: 16, padding: '6px 14px', cursor: 'pointer',
-          border: '1px solid #ccc', borderRadius: 8, background: 'transparent',
+    <main className="study mx-auto max-w-2xl px-5 py-10">
+      <nav>
+        <a href="/">← 首页</a>
+        <a href="/heming">双人合盘</a>
+        <a href="/knowledge">知识库</a>
+        <a href="/library">古籍</a>
+        <a href="/offline">离线排盘</a>
+      </nav>
+      <h1>紫微命盘</h1>
+      <p>输入出生地的标准时间。起盘后可查看十三个主题，切换大限、流年与月日时。</p>
+      <label className="my-4 block">
+        <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />{' '}
+        在此浏览器保存出生资料（最多十条）
+      </label>
+      <BirthForm
+        initialData={form ?? undefined}
+        onFormSave={setForm}
+        onSubmit={(b) => {
+          setChart(generateChart(b));
+          if (remember && form) save(form);
         }}
-      >
-        ← 重新起盘
-      </button>
-
-      <div
-        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]"
-        style={{
-          gap: 20, marginTop: 16, alignItems: 'start',
-        }}
-      >
-        <ChartBoard chart={chart} onPalaceSelect={setSelectedPalace} />
-        <InsightPanel chart={chart} selectedPalace={selectedPalace} />
-      </div>
+      />
+      <LocalArchive/>
+      {!!history.length && (
+        <section className="mt-6">
+          <h2>最近命盘</h2>
+          <input
+            placeholder="搜索姓名、城市或日期"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {history
+            .filter((h) => h.label.includes(query))
+            .map((h) => (
+              <nav key={h.id}>
+                <button
+                  onClick={() => {
+                    setForm(h.form);
+                    setChart(generateChart(formToBirthInfo(h.form)));
+                  }}
+                >
+                  {h.label} ·{' '}
+                  {h.form.unknownTime ? '时辰未知' : h.form.clockHour + '时' + h.form.clockMinute + '分'}
+                </button>
+                <button onClick={() => remove(h.id)}>删除</button>
+              </nav>
+            ))}
+        </section>
+      )}
     </main>
   );
 }

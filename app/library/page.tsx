@@ -10,7 +10,7 @@ import LibrarySearch from './LibrarySearch';
 
 export const metadata = {
   title: '倪师方法论 · 古籍原典库 · 紫微斗数全集 / 全书 / 骨髓赋',
-  description: '紫微斗数权威古籍全文检索：《紫微斗数全集》《紫微斗数全书》《骨髓赋》倪海厦《天纪》引证来源',
+  description: '紫微斗数选段检索：《紫微斗数全集》《紫微斗数全书》《骨髓赋》倪海厦《天纪》引证来源',
 };
 
 export default function LibraryHomePage() {
@@ -41,7 +41,7 @@ export default function LibraryHomePage() {
           倪师方法论 · 古籍原典库
         </h1>
         <p style={{ fontSize: '14px', color: 'var(--tx-2)', letterSpacing: '0.1em', maxWidth: '600px', margin: '0 auto', lineHeight: 1.7 }}>
-          紫微斗数权威古籍全文检索<br />
+          紫微斗数选段检索<br />
           收录 <strong style={{ color: 'var(--ac)' }}>{ALL_BOOKS.length}</strong> 部古籍 · 共 <strong style={{ color: 'var(--ac)' }}>{TOTAL_PARAGRAPHS}</strong> 段精华
         </p>
       </div>
@@ -104,8 +104,8 @@ export default function LibraryHomePage() {
             关于本库
           </div>
           <div style={{ fontSize: '12px', color: 'var(--tx-2)', lineHeight: 1.8, maxWidth: '600px', margin: '0 auto' }}>
-            所收录古籍均为公版（明代刊本）。<br />
-            内容持续完善，未来将补全《紫微斗数全集》全本与倪海厦《天纪》引证目录。<br />
+            以下文字为项目收录的选段，含现代整理用语，未经逐段版本校勘。<br />
+            白话导读为本站编写，不作原典或名家引文。<br />
             如发现任何错误请联系我们。
           </div>
         </div>

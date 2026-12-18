@@ -1,0 +1,169 @@
+openapi: 3.1.0
+info:
+  title: 紫微研读自部署 API
+  version: '1.1'
+servers:
+  - url: http://127.0.0.1:3000
+security:
+  - {}
+  - basic: []
+components:
+  securitySchemes:
+    basic: {type: http, scheme: basic}
+  schemas:
+    Birth:
+      type: object
+      description: 换日与时差校正后的公历日期，时辰为地支序号，子时为 0。
+      required: [year, month, day, hour, gender]
+      properties:
+        year: {type: integer, minimum: 1899, maximum: 2051}
+        month: {type: integer, minimum: 1, maximum: 12}
+        day: {type: integer, minimum: 1, maximum: 31}
+        hour: {type: integer, minimum: 0, maximum: 11}
+        gender: {enum: [male, female]}
+        unknownTime: {type: boolean, description: 时辰为待核实候选}
+        geng: {enum: [GYWYT, GYWTY, GYWFT, GYWFX, GYWTX]}
+        brightnessSchool: {enum: [QS, XD1, XD2, ZZ]}
+        leapMonthPolicy: {enum: [split, prev-month, next-month, origin-month]}
+    Person:
+      type: object
+      required: [birthInfo]
+      properties:
+        birthInfo: {$ref: '#/components/schemas/Birth'}
+    Reading:
+      allOf:
+        - {$ref: '#/components/schemas/Person'}
+        - type: object
+          properties:
+            selection:
+              type: object
+              required: [topic, year, view]
+              properties:
+                view: {enum: [mingpan, daxian, liunian]}
+                year: {type: integer, description: 农历年}
+                topic: {enum: [overview, personality, love, career, wealth, health, family, children, move, friends, home, spirit, parents]}
+                focus: {type: string}
+                date: {type: string, format: date, description: 仅流年视图使用，须同时提供 hour}
+                hour: {type: integer, minimum: 0, maximum: 11}
+                experimental: {type: boolean, default: false}
+  responses:
+    Stream:
+      description: SSE，每条数据为 delta.text、trace 或 metrics，以 [DONE] 收尾
+      content:
+        text/event-stream:
+          schema: {type: string}
+    List:
+      description: 检索结果
+      content:
+        application/json:
+          schema: {type: array, items: {type: object}}
+paths:
+  /api/reading-search:
+    post:
+      summary: 当前盘本命、十二大限及 120 个流年解读检索，每页 20 篇
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Person'}
+                - type: object
+                  required: [query]
+                  properties:
+                    query: {type: string, minLength: 1, maxLength: 40}
+                    offset: {type: integer, minimum: 0, default: 0}
+                    view: {enum: [mingpan, daxian, liunian]}
+                    topic: {type: string, description: 与 Reading 的 topic 一致}
+      responses:
+        '200': {description: total 为命中篇数，hits 含上下文、匹配词、来源标记及定位参数，warning 表示分片异常}
+        '400': {description: 无效的排盘参数或检索范围}
+  /api/reading:
+    post:
+      summary: 查询本命或运限
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Reading'}
+      responses:
+        '200':
+          description: 本地解读、分层依据与可用资料
+          content:
+            application/json:
+              schema: {type: object, properties: {text: {type: string}, key: {type: string}, local: {type: object}}}
+  /api/interpret:
+    post:
+      summary: 追问或可选模型复核
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Reading'}
+                - type: object
+                  required: [messages]
+                  properties:
+                    memory: {type: string, maxLength: 1200, description: 用户主动附带的背景资料}
+                    review: {type: boolean}
+                    style: {enum: [简洁, 详细, 专业]}
+                    messages:
+                      type: array
+                      minItems: 1
+                      description: 最后一条须为用户提问
+                      items:
+                        type: object
+                        required: [role, content]
+                        properties:
+                          role: {enum: [assistant, user]}
+                          content: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/Stream'}
+        '503': {description: 未配置模型}
+  /api/heming:
+    post:
+      summary: 双方合盘，省略问题时只使用本地引擎
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chartA, chartB]
+              properties:
+                chartA: {$ref: '#/components/schemas/Person'}
+                chartB: {$ref: '#/components/schemas/Person'}
+                question: {type: string, maxLength: 3000}
+      responses:
+        '200': {$ref: '#/components/responses/Stream'}
+  /api/import:
+    post:
+      security: [{basic: []}]
+      summary: 按盘键导入，需要站点密码及显式开启网页导入
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Person'}
+      responses:
+        '200': {description: 导入成功}
+        '403': {description: 未开启}
+        '409': {description: 其他任务正在导入}
+  /api/classic-search:
+    get:
+      summary: 古籍原词、关联或本地全库语义检索
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, maxLength: 24}}
+        - {name: mode, in: query, schema: {enum: [related, dense]}}
+        - {name: topic, in: query, description: 仅限定 dense 模式的公开摘要, schema: {enum: [overview, personality, love, career, wealth, health, family, children, move, friends, home, spirit, parents]}}
+      responses:
+        '200': {$ref: '#/components/responses/List'}
+  /api/places:
+    get:
+      summary: 地点检索
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, maxLength: 80}}
+      responses:
+        '200': {$ref: '#/components/responses/List'}
+        '503': {description: 地点资料不可用}

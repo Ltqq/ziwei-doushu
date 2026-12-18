@@ -1,3 +1,15 @@
+> **Ltqq 个人自部署版** · [部署、模型配置与数据导入](./docs/self-host.md)
+>
+> Node.js 22 快速启动可依次运行 `npm ci`、`npm run bundle`、`node .next/standalone/start.cjs`，访问 [起盘页](http://127.0.0.1:3000/chart)。支持简繁显示、宽屏三栏、匿名或具名档案与整库加密备份。
+>
+> [工作台指南、验收清单与复测记录](./docs/validation.md) · [OpenAPI](./docs/openapi.yaml) · /offline 支持保存离线包。
+>
+> [全量索引、公开文本统计和语义评测](./docs/research.md) · 支持人生曲线、逐月研读、历史事件复盘与可选模型复核。
+>
+> [查看 1 万张命盘的对照结果、使用说明与复测方法](./docs/reading-evaluation.md) · 十年时间轴、十二时辰对照、流派与古籍、档案和完整报告均在起盘后的工作区。
+>
+> 本分支已增加单盘与合盘后端、13 主题、运限联动、按盘键导入、古籍检索与 Docker Compose。无需模型和数据分片即可生成[本地断语和可逐项复算的合盘分](./docs/reading-rules.md)。首次运行可执行 `docker compose up -d --build`，在本机打开 http://127.0.0.1:3000/chart 。以下保留上游文档，涉及私有实现与开源边界的描述针对原仓库。
+
 <div align="center">
 
 # 紫微斗数 · 开源排盘引擎

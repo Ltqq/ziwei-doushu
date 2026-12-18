@@ -313,7 +313,7 @@ function detectShaPoLang(chart: ZiweiChart, ming: Palace, patterns: Pattern[]) {
     name: '杀破狼',
     level: breaking.length ? 'caution' : 'good',
     description: '七杀、破军、贪狼三星会命，开创闯荡之命格。一生变动多、不甘平凡，宜创业、军警、业务、销售。中年后才能稳定守成，年轻时易因冲动失利。',
-    palaces: getSanFangPalaces(chart).filter(p => has.includes(getMajorStarNames(p)[0])).map(p => p.name),
+    palaces: getSanFangPalaces(chart).filter(p => getMajorStarNames(p).some(s => has.includes(s))).map(p => p.name),
     conditions: { required, bonus, breaking },
     source: '《紫微斗数全书·杀破狼》',
   });
@@ -547,9 +547,9 @@ function detectMingZhuChuHai(chart: ZiweiChart, ming: Palace, patterns: Pattern[
 
 /** 紫微独坐入命 */
 function detectZiWeiInMing(chart: ZiweiChart, ming: Palace, patterns: Pattern[]) {
-  if (!hasStar(ming, '紫微') || hasStar(ming, '天府')) return;
+  if (!hasStar(ming, '紫微') || getMajorStarNames(ming).length !== 1) return;
 
-  const required = ['紫微独坐命宫（无天府同坐）'];
+  const required = ['紫微为命宫唯一主星'];
   const bonus: string[] = [];
   const breaking: string[] = [];
   const sanFangSet = sanFangAllStars(chart);
@@ -835,12 +835,12 @@ function detectMaTouDaiJian(chart: ZiweiChart, ming: Palace, patterns: Pattern[]
   if (sanFangAllStars(chart).has('天魁') || sanFangAllStars(chart).has('天钺')) bonus.push('魁钺加照');
 
   patterns.push({
-    name: '马头带箭',
+    name: '擎羊午宫坐命',
     level: bonus.length ? 'good' : 'caution',
-    description: '擎羊于午宫坐命，号"马头带箭"，古书云"威镇边疆"。此格象征果决行动力与竞争精神，适合需要执行力与果敢决策的职业方向。传统论述同时提醒此格需要配合吉利星曜才能最优发挥——强调组合影响而非单星独论。',
+    description: '擎羊在午宫坐命。可观察行动速度与承担风险的关系。此处只标星位，不据此判定《全书》的马头带剑。',
     palaces: ['命宫'],
     conditions: { required, bonus },
-    source: '《紫微斗数骨髓赋·马头带箭》',
+    source: '本盘星位对照',
   });
 }
 
@@ -1038,7 +1038,7 @@ function detectKeQuanShuangHui(chart: ZiweiChart, patterns: Pattern[]) {
 // 宽松版能触发时其加分判定依然有效。
 // 马头带剑不参与取代：严格版已证 unreachable（注文「不是居午格」否定了
 // 项目所采读法，见 patterns-dinggui.ts 第 10 条），不会产生命中；
-// 宽松版「马头带箭」按原样保留，其判据质量已在核查报告中标 wrong。
+// 午宫擎羊只标注盘面位置。
 
 interface QuanshuHit {
   no: number;
@@ -1056,7 +1056,8 @@ function detectQuanshuStrict(chart: ZiweiChart): Pattern[] {
         name: h.name,
         level,
         description: `原书第${h.no}条：「${h.note}」${tag}`,
-        palaces: ['命宫'],
+        // 条目可能依据官禄、财帛或夹宫判定。无落宫元数据时不推测触发位置。
+        palaces: [],
         conditions: { required: [`《全书》${table}第${h.no}条：${h.note}`] },
         source: `《紫微斗数全书·卷一·${table}》第${h.no}条`,
       });
@@ -1135,6 +1136,7 @@ export function detectPatterns(chart: ZiweiChart): Pattern[] {
       const idx = out.indexOf(loose);
       out[idx] = {
         ...s,
+        palaces:loose.palaces,
         conditions: {
           required: s.conditions!.required,
           bonus: loose.conditions?.bonus,

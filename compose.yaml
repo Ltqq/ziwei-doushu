@@ -1,0 +1,43 @@
+services:
+  ziwei:
+    build: .
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      ZIWEI_LLM_BASE_URL: ${ZIWEI_LLM_BASE_URL:-}
+      ZIWEI_LLM_API_KEY: ${ZIWEI_LLM_API_KEY:-}
+      ZIWEI_LLM_MODEL: ${ZIWEI_LLM_MODEL:-}
+      ZIWEI_DENSE_URL: ${ZIWEI_DENSE_URL:-}
+      ZIWEI_DEEP_MODEL: ${ZIWEI_DEEP_MODEL:-}
+      ZIWEI_DEEP_INPUT_PRICE: ${ZIWEI_DEEP_INPUT_PRICE:-}
+      ZIWEI_DEEP_OUTPUT_PRICE: ${ZIWEI_DEEP_OUTPUT_PRICE:-}
+      ZIWEI_FAST_MODEL: ${ZIWEI_FAST_MODEL:-}
+      ZIWEI_FAST_INPUT_PRICE: ${ZIWEI_FAST_INPUT_PRICE:-}
+      ZIWEI_FAST_OUTPUT_PRICE: ${ZIWEI_FAST_OUTPUT_PRICE:-}
+      ZIWEI_REVIEW_MODEL: ${ZIWEI_REVIEW_MODEL:-}
+      ZIWEI_REVIEW_BASE_URL: ${ZIWEI_REVIEW_BASE_URL:-}
+      ZIWEI_REVIEW_API_KEY: ${ZIWEI_REVIEW_API_KEY:-}
+      ZIWEI_STREAM_USAGE: ${ZIWEI_STREAM_USAGE:-}
+      ZIWEI_INPUT_PRICE: ${ZIWEI_INPUT_PRICE:-}
+      ZIWEI_OUTPUT_PRICE: ${ZIWEI_OUTPUT_PRICE:-}
+      ZIWEI_EMBED_BASE_URL: ${ZIWEI_EMBED_BASE_URL:-}
+      ZIWEI_EMBED_MODEL: ${ZIWEI_EMBED_MODEL:-}
+      ZIWEI_EMBED_API_KEY: ${ZIWEI_EMBED_API_KEY:-}
+      ZIWEI_RERANK_BASE_URL: ${ZIWEI_RERANK_BASE_URL:-}
+      ZIWEI_RERANK_MODEL: ${ZIWEI_RERANK_MODEL:-}
+      ZIWEI_RERANK_API_KEY: ${ZIWEI_RERANK_API_KEY:-}
+      ZIWEI_TOOLS: ${ZIWEI_TOOLS:-0}
+      ZIWEI_PASSWORD: ${ZIWEI_PASSWORD:-}
+      ZIWEI_WEB_IMPORT: ${ZIWEI_WEB_IMPORT:-0}
+    volumes:
+      - readings:/app/data
+    restart: unless-stopped
+  index:
+    profiles: ["index"]
+    build:
+      context: .
+      dockerfile: Dockerfile.index
+    volumes:
+      - readings:/app/data
+volumes:
+  readings:

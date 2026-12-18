@@ -1,0 +1,67 @@
+{
+  "career": {
+    "distinct": 335,
+    "rows": 518400,
+    "most_frequent": 6624
+  },
+  "children": {
+    "distinct": 407,
+    "rows": 518400,
+    "most_frequent": 7056
+  },
+  "family": {
+    "distinct": 468,
+    "rows": 518400,
+    "most_frequent": 6912
+  },
+  "friends": {
+    "distinct": 399,
+    "rows": 518400,
+    "most_frequent": 6624
+  },
+  "health": {
+    "distinct": 415,
+    "rows": 518400,
+    "most_frequent": 7056
+  },
+  "home": {
+    "distinct": 406,
+    "rows": 518400,
+    "most_frequent": 6624
+  },
+  "love": {
+    "distinct": 406,
+    "rows": 518400,
+    "most_frequent": 7200
+  },
+  "move": {
+    "distinct": 403,
+    "rows": 518400,
+    "most_frequent": 6912
+  },
+  "overview": {
+    "distinct": 144,
+    "rows": 518400,
+    "most_frequent": 4896
+  },
+  "parents": {
+    "distinct": 444,
+    "rows": 518400,
+    "most_frequent": 6912
+  },
+  "personality": {
+    "distinct": 405,
+    "rows": 518400,
+    "most_frequent": 7056
+  },
+  "spirit": {
+    "distinct": 408,
+    "rows": 518400,
+    "most_frequent": 6624
+  },
+  "wealth": {
+    "distinct": 363,
+    "rows": 518400,
+    "most_frequent": 6768
+  }
+}

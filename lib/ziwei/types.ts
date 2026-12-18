@@ -1,4 +1,14 @@
-export interface BirthInfo {
+import type { Profile } from './profile';
+export interface BirthInfo extends Profile {
+  unknownTime?: boolean;
+  // Only for reconstructing local clock candidates. Omitted from remote requests.
+  clockSource?: import('./true-solar-time').GregorianDate & {
+    utcOffsetMinutes?: number;
+    zone?: string;
+    lateZishi?: 'current-day' | 'next-day';
+    minute?: number;
+  };
+  leapMonthPolicy?: import('./algorithm').LunarMonthPolicy;
   year: number;      // Gregorian year（已经过子时换日修正后的"排盘日"）
   month: number;     // Gregorian month (1-12)
   day: number;       // Gregorian day

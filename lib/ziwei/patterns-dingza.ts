@@ -21,9 +21,8 @@
  *  - 限好：限命宫强，且限命三方四正会吉星 ≥2，且六煞 ≤1；
  *  - 吉星口径：左辅右弼、昌曲、魁钺、禄存、天马，另加主星四化之禄权科（与 dinggui 一致）；
  *  - 空亡口径：旬空/副旬/截路/截空/空亡/副截六星全表（与 dinggui/dingpin 一致）；
- *  - 流年命宫：安于流年地支所在宫（斗数正统安法）。流年地支按公历年序推
- *    （(出生年 + 虚岁 − 5) mod 12），农历/立春交节边界 ±1 岁的盘位误差
- *    只影响边界年，见 no.6 的 why。流年四化不立（本实现不计流年四化），
+ *  - 流年命宫：安于流年地支所在宫（斗数正统安法）。虚岁从农历生年起算。
+ *    前一年农历年末出生的人不能直接套用公历出生年。流年四化不立（本实现不计流年四化），
  *    流年吉凶只由生年四化与星曜落宫判——颗粒度粗，所以 no.6 标 disputed。
  *
  * ⚠️ 盘对象陷阱：`ZiweiChart.palaces` 实际从寅宫（branch=2）起排，
@@ -100,9 +99,9 @@ const starSitsKong = (c: ZiweiChart, name: string): boolean => {
   return b === undefined ? false : isKongPalace(c, b);
 };
 
-/** 流年地支（公历年序近似，见头部注释）：虚岁 age → 地支索引 */
+/** 流年地支（正月初一换年）：虚岁 age → 地支索引 */
 const yearBranchOf = (c: ZiweiChart, age: number): number =>
-  (((c.birthInfo.year + age - 1 - 4) % 12) + 12) % 12;
+  (((c.lunarInfo.lunarYear + age - 1 - 4) % 12) + 12) % 12;
 
 type Grade = 'ji' | 'xiong' | 'ping';
 
@@ -265,7 +264,7 @@ export const DING_ZA_GE: DingZaGe[] = [
     why:
       '「好」「不好」原文无判据，自建度量判（凶 = 流年命宫坐生年化忌或六煞≥2；' +
       '吉 = 三方会禄或会吉≥2 且命宫不凶），不计流年四化，故颗粒度粗；' +
-      '流年地支按公历年序推，农历/立春边界年 ±1 岁误差。交替 = 连续两岁吉凶相接。',
+      '流年地支按农历生年和虚岁确定。交替 = 连续两岁吉凶相接。',
     judge: (c, dxs) => {
       const lastAge = dxs.length ? dxs[dxs.length - 1].endAge : 100;
       const out: Array<{ startAge: number; endAge: number; detail: string }> = [];

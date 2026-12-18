@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+WORKDIR /app
+RUN pip install --no-cache-dir zstandard==0.25.0 && mkdir data && chown 1000:1000 data
+COPY scripts/eval/index_shards.py .
+USER 1000:1000
+ENTRYPOINT ["python", "index_shards.py", "--root", "/app/data"]

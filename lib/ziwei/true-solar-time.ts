@@ -105,7 +105,9 @@ export function calculateTrueSolarTime(input: TrueSolarTimeInput): TrueSolarTime
   const corrected = input.longitude !== undefined && Number.isFinite(input.longitude);
   // 中央经线 = 时区偏移 / 4（480 分钟 → 120°）；国内仍是原式 (经度 − 120) × 4，结果逐位不变
   const meridian = input.utcOffsetMinutes !== undefined && Number.isFinite(input.utcOffsetMinutes) ? input.utcOffsetMinutes / 4 : 120;
-  const longitudeCorrectionMinutes = corrected ? (input.longitude! - meridian) * 4 : 0;
+  // 跨日期变更线的时区，采用距离中央经线较近的经差。
+  const diff = corrected ? input.longitude! - meridian : 0;
+  const longitudeCorrectionMinutes = (diff > 180 ? diff - 360 : diff < -180 ? diff + 360 : diff) * 4;
   const eot = corrected && dateValid
     ? equationOfTimeMinutes(input.year, input.month, input.day, input.clockHour, input.clockMinute)
     : 0;

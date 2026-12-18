@@ -1,3 +1,4 @@
+import { gengStars, type Profile } from './profile';
 /**
  * 四化工具模块 — 年干 / 大限宫干 / 流年干 / 流月干 / 流日干 / 流时干
  *                + 宫干自化检测 + 来因宫追溯
@@ -15,15 +16,15 @@ import { CHILDHOOD_DAXIAN_INDEX, getChildhoodDaXianPalace } from './yunxian-cont
 
 // ─── 1) 由天干索引取四化四星 ───────────────────────────────────
 /** 天干索引 0-9 → { 禄, 权, 科, 忌 } 对应星名 */
-export function getSiHuaByStem(stemIndex: number): Record<SiHua, string> {
-  const arr = SI_HUA_TABLE[stemIndex];
+export function getSiHuaByStem(stemIndex: number, profile?: Profile): Record<SiHua, string> {
+  const arr = stemIndex === 6 && profile?.geng ? gengStars(profile.geng) : SI_HUA_TABLE[stemIndex];
   if (!arr) return { 禄: '', 权: '', 科: '', 忌: '' };
   return { 禄: arr[0], 权: arr[1], 科: arr[2], 忌: arr[3] };
 }
 
 /** 星名 → 四化类型（由某天干确定） */
-export function buildStarSiHuaMap(stemIndex: number): Record<string, SiHua> {
-  const arr = SI_HUA_TABLE[stemIndex];
+export function buildStarSiHuaMap(stemIndex: number, profile?: Profile): Record<string, SiHua> {
+  const arr = stemIndex === 6 && profile?.geng ? gengStars(profile.geng) : SI_HUA_TABLE[stemIndex];
   if (!arr) return {};
   return { [arr[0]]: '禄', [arr[1]]: '权', [arr[2]]: '科', [arr[3]]: '忌' };
 }
@@ -63,12 +64,12 @@ export function getDaXianSiHua(
   return {
     stemIndex,
     stemName: STEMS[stemIndex] ?? '',
-    transforms: getSiHuaByStem(stemIndex),
+    transforms: getSiHuaByStem(stemIndex, chart.birthInfo),
   };
 }
 
 // ─── 4) 流年四化 ──────────────────────────────────────────────
-export function getLiuNianSiHua(year: number): {
+export function getLiuNianSiHua(year: number, profile?: Profile): {
   stemIndex: number;
   stemName: string;
   transforms: Record<SiHua, string>;
@@ -77,7 +78,7 @@ export function getLiuNianSiHua(year: number): {
   return {
     stemIndex,
     stemName: STEMS[stemIndex] ?? '',
-    transforms: getSiHuaByStem(stemIndex),
+    transforms: getSiHuaByStem(stemIndex, profile),
   };
 }
 
@@ -114,7 +115,7 @@ export function getEffectiveLiuYueMonth(month: number, options: LiuYueSiHuaOptio
   return normalizedMonth >= 12 ? 1 : normalizedMonth + 1;
 }
 
-export function getLiuYueSiHua(yearStem: number, month: number, options: LiuYueSiHuaOptions = {}): {
+export function getLiuYueSiHua(yearStem: number, month: number, options: LiuYueSiHuaOptions = {}, profile?: Profile): {
   stemIndex: number;
   stemName: string;
   transforms: Record<SiHua, string>;
@@ -130,7 +131,7 @@ export function getLiuYueSiHua(yearStem: number, month: number, options: LiuYueS
   return {
     stemIndex,
     stemName: STEMS[stemIndex] ?? '',
-    transforms: getSiHuaByStem(stemIndex),
+    transforms: getSiHuaByStem(stemIndex, profile),
     month: effectiveMonth,
   };
 }
@@ -145,6 +146,7 @@ export function getLiuRiSiHua(
   lunarMonth: number,
   lunarDay: number,
   isLeapMonth = false,
+  profile?: Profile,
 ): { stemIndex: number; stemName: string; transforms: Record<SiHua, string> } | null {
   try {
     const monthKey = isLeapMonth ? -Math.abs(lunarMonth) : Math.abs(lunarMonth);
@@ -155,7 +157,7 @@ export function getLiuRiSiHua(
     return {
       stemIndex,
       stemName: STEMS[stemIndex] ?? '',
-      transforms: getSiHuaByStem(stemIndex),
+      transforms: getSiHuaByStem(stemIndex, profile),
     };
   } catch {
     return null;
@@ -164,7 +166,7 @@ export function getLiuRiSiHua(
 
 // ─── 5c) 流时四化（五鼠遁：日干起子时天干）───────────────────
 /** 时支 0=子…11=亥；日干推时干后取四化 */
-export function getLiuShiSiHua(dayStemIndex: number, hourBranch: number): {
+export function getLiuShiSiHua(dayStemIndex: number, hourBranch: number, profile?: Profile): {
   stemIndex: number;
   stemName: string;
   transforms: Record<SiHua, string>;
@@ -182,7 +184,7 @@ export function getLiuShiSiHua(dayStemIndex: number, hourBranch: number): {
   return {
     stemIndex,
     stemName: STEMS[stemIndex] ?? '',
-    transforms: getSiHuaByStem(stemIndex),
+    transforms: getSiHuaByStem(stemIndex, profile),
   };
 }
 
@@ -196,8 +198,8 @@ export interface SelfSihua {
   starName: string;    // 被化的星
 }
 
-export function detectSelfSihua(palace: Palace): SelfSihua[] {
-  const transforms = getSiHuaByStem(palace.stem);
+export function detectSelfSihua(palace: Palace, profile?: Profile): SelfSihua[] {
+  const transforms = getSiHuaByStem(palace.stem, profile);
   const found: SelfSihua[] = [];
   const palaceStarNames = new Set(palace.stars.map(s => s.name));
   (['禄', '权', '科', '忌'] as SiHua[]).forEach(sh => {
@@ -227,7 +229,7 @@ export function findIncomingPalaces(
 ): Palace[] {
   const result: Palace[] = [];
   chart.palaces.forEach(p => {
-    const transforms = getSiHuaByStem(p.stem);
+    const transforms = getSiHuaByStem(p.stem, chart.birthInfo);
     if (transforms[sihua] === starName) {
       result.push(p);
     }
@@ -241,7 +243,7 @@ export function findIncomingPalaces(
 export function buildAllSelfSihua(chart: ZiweiChart): Record<number, SelfSihua[]> {
   const result: Record<number, SelfSihua[]> = {};
   chart.palaces.forEach(p => {
-    const list = detectSelfSihua(p);
+    const list = detectSelfSihua(p, chart.birthInfo);
     if (list.length > 0) result[p.branch] = list;
   });
   return result;

@@ -1,3 +1,4 @@
+import { simplified } from '../ziwei/script';
 /**
  * 古籍原典查询库 — 入口
  *
@@ -5,6 +6,7 @@
  * 数据为 JSON 静态打包，零 DB 依赖、零网络请求
  */
 
+import notes from './notes.json';
 import type { Book, Paragraph, SearchHit } from './types';
 import { guSuiFu } from './data/gusuifu';
 import { ziWeiQuanJi } from './data/quanji';
@@ -12,10 +14,8 @@ import { ziWeiQuanShu } from './data/quanshu';
 
 /** 所有已收录古籍 */
 export const ALL_BOOKS: Book[] = [
-  guSuiFu,
-  ziWeiQuanJi,
-  ziWeiQuanShu,
-];
+  guSuiFu, ziWeiQuanJi, ziWeiQuanShu,
+].map(book=>({...book,chapters:book.chapters.map(chapter=>({...chapter,paragraphs:chapter.paragraphs.map(p=>({...p,translation:notes[p.id as keyof typeof notes]}))}))}));
 
 /** 总段落数（用于首页统计） */
 export const TOTAL_PARAGRAPHS = ALL_BOOKS.reduce(
@@ -55,16 +55,18 @@ export function getParagraphById(id: string) {
  * 全文搜索
  *
  * 简单子字符串匹配（不分词，对中文 OK）
- * 大小写不敏感、繁简转换暂不支持
+ * 繁体输入同时检索简体文本，返回原段落
  */
 export function searchClassics(query: string, limit = 30): SearchHit[] {
-  const q = query.trim();
-  if (q.length < 1) return [];
+  const raw = query.trim();
+  const normal = simplified(raw);
+  if(!raw)return [];
 
   const hits: SearchHit[] = [];
   for (const book of ALL_BOOKS) {
     for (const chapter of book.chapters) {
       for (const p of chapter.paragraphs) {
+        const q = p.text.includes(raw) ? raw : normal;
         const idx = p.text.indexOf(q);
         if (idx < 0) continue;
 

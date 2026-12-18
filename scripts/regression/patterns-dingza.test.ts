@@ -65,6 +65,11 @@ function testAgeFilter() {
   const chart = generateChart({ year: 1990, month: 1, day: 1, hour: 0, gender: 'male' });
   const all = detectDingZa(chart);
   // 大限格：age 过滤后每条命中的 [startAge, endAge] 必须覆盖 age
+  // 1990-01-01 尚在己巳年。1995 乙亥年虚岁 7，窗口后一年应在亥，不能按公历生年错移到子。
+  assert.equal(chart.lunarInfo.lunarYear,1989);
+  const alternating=detectDingZa(chart).filter(h=>h.no===6);
+  assert.equal(alternating.find(h=>h.endAge===7)?.palaceBranch,11);
+  assert.ok(!alternating.some(h=>h.endAge===6));
   const age = 45;
   const filtered = detectDingZa(chart, { age });
   for (const h of filtered) {
@@ -102,7 +107,7 @@ const GOLDEN: Array<{
   { birth: { year: 1992, month: 3, day: 2, hour: 0 }, no: 3, ages: [4, 13] },    // 禄衰马困
   { birth: { year: 1990, month: 1, day: 1, hour: 0 }, no: 4, ages: [62, 71] },   // 衣锦还乡
   { birth: { year: 1990, month: 1, day: 1, hour: 0 }, no: 5, ages: [52, 61] },   // 步数无依
-  { birth: { year: 1990, month: 1, day: 1, hour: 0 }, no: 6, ages: [5, 6] },     // 水上驾星
+  { birth: { year: 1990, month: 1, day: 1, hour: 0 }, no: 6, ages: [6, 7] },     // 水上驾星
   { birth: { year: 1990, month: 1, day: 1, hour: 0 }, no: 7, ages: [72, 81] },   // 吉凶相伴
   { birth: { year: 1990, month: 1, day: 15, hour: 0 }, no: 8, ages: [12, 21] },  // 枯木逢春
 ];

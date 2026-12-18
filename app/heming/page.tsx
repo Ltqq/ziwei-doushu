@@ -1,8 +1,12 @@
 'use client';
+import {RelationStudy} from '@/components/RelationStudy'
 import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import BirthForm, { type BirthFormState } from '@/components/BirthForm';
+import Recall from '@/components/Recall';
+import { type BirthFormState } from '@/components/BirthForm';
 import { formToBirthInfo } from '@/lib/ziwei/share';
+import ProfilePicker from '@/components/ProfilePicker';
+import {profileLabel,type Profile} from '@/lib/ziwei/profile';
 import { generateChart as buildChart } from '@/lib/ziwei/algorithm';
 import type { BirthInfo, ZiweiChart } from '@/lib/ziwei/types';
 import { useTheme } from '@/components/ThemeProvider';
@@ -53,6 +57,7 @@ export default function HemingPage() {
   const isDark = theme === 'dark';
 
   // ─── 双方命盘状态 ─────────────────────────────────────────
+  const [profile,setProfile]=useState<Profile>({});
   const [chartA, setChartA] = useState<ZiweiChart | null>(null);
   const [chartB, setChartB] = useState<ZiweiChart | null>(null);
   // 双方表单状态由 BirthForm onFormSave 同步到此处，统一按钮触发起盘
@@ -64,7 +69,7 @@ export default function HemingPage() {
   const [analyzing, setAnalyzing] = useState(false);
   const [question, setQuestion] = useState('');
   const [analysisError, setAnalysisError] = useState(false);
-  // 开源版不含 /api/heming：接口 404 时单独说明，而不是让用户反复重试
+
   const [apiMissing, setApiMissing] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const analysisRef = useRef<HTMLDivElement>(null);
@@ -73,11 +78,11 @@ export default function HemingPage() {
   // 开源版不含后端 /api/generate：直接用本仓库的排盘引擎在浏览器里起盘
   const generateChart = useCallback(async (info: BirthInfo): Promise<ZiweiChart | null> => {
     try {
-      return buildChart(info);
+      return buildChart({...info,...profile});
     } catch {
       return null;
     }
-  }, []);
+  }, [profile]);
 
   // 表单是否填齐
   const isFormReady = (f: BirthFormState | null): boolean =>
@@ -108,12 +113,15 @@ export default function HemingPage() {
       setChartA(cA);
       setChartB(cB);
 
+      function publicBirth({year,month,day,hour,gender,unknownTime,geng,brightnessSchool,leapMonthPolicy}:BirthInfo) {
+        return {year,month,day,hour,gender,unknownTime,geng,brightnessSchool,leapMonthPolicy};
+      }
       const res = await fetch('/api/heming', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chartA: cA, chartB: cB, question: q ?? undefined }),
+        body: JSON.stringify({ chartA: {birthInfo:publicBirth(cA.birthInfo)}, chartB: {birthInfo:publicBirth(cB.birthInfo)}, question: q ?? undefined }),
       });
-      if (res.status === 404) { setApiMissing(true); throw new Error('api-missing'); }
+      if (res.status === 503) { setApiMissing(true); throw new Error('api-missing'); }
       if (!res.ok || !res.body) throw new Error();
 
       const reader = res.body.getReader();
@@ -141,7 +149,8 @@ export default function HemingPage() {
       }
       // scroll to analysis
       setTimeout(() => analysisRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-    } catch {
+    } catch (error) {
+      if(error instanceof Error&&error.message.includes('时区偏移'))setFormError(error.message);
       setAnalysisError(true);
     } finally {
       setAnalyzing(false);
@@ -189,6 +198,8 @@ export default function HemingPage() {
       {/* 主体 */}
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '32px 24px 80px' }}>
 
+        <small>双方共用 · {profileLabel(profile)}</small>
+        <ProfilePicker disabled={analyzing} value={profile} onApply={p=>{setProfile(p);setAnalysis('');setChartA(null);setChartB(null)}}/>
         {/* 标题 */}
         <div style={{ textAlign: 'center', marginBottom: '36px' }}>
           <div style={{ fontSize: '28px', color: 'var(--ac)', opacity: 0.15, marginBottom: '12px' }}>☯</div>
@@ -196,7 +207,7 @@ export default function HemingPage() {
             紫微合盘
           </h1>
           <p style={{ fontSize: '13px', color: 'var(--tx-3)', lineHeight: 1.6 }}>
-            输入两个人的出生信息，AI 基于倪海厦体系分析双方命盘的缘分匹配度、感情走向与相处建议
+            本站计算合盘分、逐项列出依据，并对照十项盘面。评分参考 <a href="https://github.com/dawang20250107/ziweidoushu">紫微研究</a> 的公开规则。主动追问时才将盘面摘要与问题交给配置的模型。
           </p>
         </div>
 
@@ -206,7 +217,7 @@ export default function HemingPage() {
           {/* 甲方 */}
           <div style={cardStyle}>
             <span style={labelStyle}>甲方 — A</span>
-            <BirthForm
+            <Recall side="甲方"
               hideSubmit
               onSubmit={() => {}}
               onFormSave={setFormA}
@@ -216,7 +227,7 @@ export default function HemingPage() {
           {/* 乙方 */}
           <div style={cardStyle}>
             <span style={labelStyle}>乙方 — B</span>
-            <BirthForm
+            <Recall side="乙方"
               hideSubmit
               onSubmit={() => {}}
               onFormSave={setFormB}
@@ -244,7 +255,7 @@ export default function HemingPage() {
             <div style={{ textAlign: 'center', padding: '32px 0' }}>
               <div style={{ fontSize: '13px', color: 'var(--tx-3)', marginBottom: '24px', lineHeight: 1.7 }}>
                 填好双方出生信息后，点击下方按钮<br />
-                AI 将基于倪海厦体系深度分析两人缘分匹配度
+                查看十项宫位对照，无需模型密钥
               </div>
               <button
                 onClick={() => runAnalysis()}
@@ -280,12 +291,14 @@ export default function HemingPage() {
             </div>
           )}
 
+          {analysis && !analyzing && <button onClick={() => runAnalysis()} style={{color:"var(--ac)"}}>重新对照双方盘面</button>}
+          {analysis&&chartA&&chartB&&!analyzing&&<RelationStudy a={chartA} b={chartB} analysis={analysis}/>}
           {analysis && <AiContent text={analysis} streaming={analyzing} />}
 
           {analysisError && (
             <div style={{ padding: '12px 16px', borderRadius: '10px', border: '1px solid var(--bdr)', background: 'var(--bg-card)', fontSize: '13px', color: 'var(--tx-2)', marginTop: '12px' }}>
               {apiMissing
-                ? '开源版不含合盘 AI 分析接口（/api/heming），需要你自己实现后才能用。两人的命盘可以分别到「排盘」页（/chart）查看。'
+                ? '请先配置服务端模型地址和模型名。'
                 : '分析暂时不可用，请重试。'}
             </div>
           )}
@@ -295,12 +308,13 @@ export default function HemingPage() {
         {analysis && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '16px' }}>
             <div style={{ fontSize: '11px', letterSpacing: '0.2em', color: 'var(--tx-3)', marginBottom: '4px' }}>
-              针对此次合盘继续追问
+              AI 独立追问 · 每次按最新表单重新排盘
             </div>
 
             {/* 快捷问题 */}
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {[
+                '请结合双方的夫妻宫、命宫和当前大限给出详细相处建议',
                 '感情匹配度如何？',
                 '适合合伙创业吗？',
                 '两人结婚是否合适？',
