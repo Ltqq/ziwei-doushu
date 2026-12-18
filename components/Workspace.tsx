@@ -29,6 +29,7 @@ export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset
     setChart(generateChart({ ...chart.birthInfo, ...profile }));
     change({});
   }
+  const [wide, setWide] = useState(true);
   const [masked, setMasked] = useState(true);
   const first = chart.lunarInfo.lunarYear;
   const [s, set] = useState<Selection>({
@@ -72,7 +73,7 @@ export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset
     }
   }
   return (
-    <main className="study mx-auto max-w-screen-xl px-3 py-6">
+    <main className={'study mx-auto max-w-screen-xl px-3 py-6 ' + (wide ? 'wide-study' : '')}>
       <nav className="no-print">
         <button onClick={reset}>← 重新起盘</button>
         <a href="/heming">合盘</a>
@@ -96,6 +97,9 @@ export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset
           }}
         >
           全屏命盘
+        </button>
+        <button className="wide-toggle" onClick={() => setWide(!wide)}>
+          {wide ? '切换双栏' : '切换三栏'}
         </button>
         <button onClick={image}>导出命盘图片</button>
         <button onClick={() => window.print()}>打印 / 保存 PDF</button>
@@ -126,133 +130,135 @@ export function Workspace({ chart: original, reset }: { chart: ZiweiChart; reset
           </p>
         )
       )}
-      <StudyTools
-        selectCandidate={selectCandidate}
-        key={label}
-        masked={masked}
-        chart={chart}
-        s={s}
-        change={change}
-      />
-      <div className="study-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-start">
-        <section className="min-w-0">
-          <div id="board" className="rounded-xl p-1" style={{ background: 'var(--bg-page)' }}>
-            <small>{label}</small>
-            <ChartBoard
-              masked={masked}
-              chart={display}
-              view={s.view}
-              year={s.year}
-              onYearChange={(year) =>
-                change({ year: Math.max(first, Math.min(first + 119, year)), date: undefined })
-              }
-              onViewChange={(view) =>
-                change({
-                  view,
-                  date: undefined,
-                  ...(view === 'daxian' && index < 0
-                    ? { year: first + chart.daXians[0].startAge - 1 }
-                    : {}),
-                })
-              }
-              onPalaceSelect={(p) => choose(p)}
-              onStarSelect={(star, p) => choose(p, star.name)}
-              onSiHuaClick={(star, mark) => {
-                const p = chart.palaces.find((p) => p.stars.some((x) => x.name === star));
-                if (p) choose(p, star + '化' + mark);
-              }}
-            />
-          </div>
-          <nav className="no-print">
-            <label>
-              大限{' '}
-              <select
-                value={index}
-                onChange={(e) =>
+      <div className="work-area">
+        <StudyTools
+          selectCandidate={selectCandidate}
+          key={label}
+          masked={masked}
+          chart={chart}
+          s={s}
+          change={change}
+        />
+        <div className="study-grid grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-start">
+          <section className="min-w-0">
+            <div id="board" className="rounded-xl p-1" style={{ background: 'var(--bg-page)' }}>
+              <small>{label}</small>
+              <ChartBoard
+                masked={masked}
+                chart={display}
+                view={s.view}
+                year={s.year}
+                onYearChange={(year) =>
+                  change({ year: Math.max(first, Math.min(first + 119, year)), date: undefined })
+                }
+                onViewChange={(view) =>
                   change({
-                    view: 'daxian',
+                    view,
                     date: undefined,
-                    year: first + chart.daXians[Number(e.target.value)].startAge - 1,
+                    ...(view === 'daxian' && index < 0
+                      ? { year: first + chart.daXians[0].startAge - 1 }
+                      : {}),
                   })
                 }
-              >
-                {index < 0 && (
-                  <option disabled value="-1">
-                    未入大限
-                  </option>
-                )}
-                {chart.daXians.map((d, i) => (
-                  <option key={i} value={i}>
-                    {d.startAge}–{d.endAge} 岁 · {d.palaceName}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              流年{' '}
-              <select
-                value={s.year}
-                onChange={(e) =>
-                  change({ year: Number(e.target.value), view: 'liunian', date: undefined })
-                }
-              >
-                {Array.from({ length: 120 }, (_, i) => (
-                  <option key={i} value={first + i}>
-                    {first + i} · {i + 1} 岁
-                  </option>
-                ))}
-              </select>
-            </label>
-          </nav>
-          <nav className="no-print">
-            <label>
-              流月日时{' '}
-              <input
-                type="date"
-                value={s.date ?? ''}
-                min={first + '-01-01'}
-                max={first + 120 + '-12-31'}
-                onChange={(e) => {
-                  const date = e.target.value;
-                  if (!date) {
-                    change({ date: undefined });
-                    return;
-                  }
-                  const [y, m, d] = date.split('-').map(Number);
-                  if (y < first || y > first + 120) {
-                    setError('请在出生后 120 个农历年内选择。');
-                    return;
-                  }
-                  const year = Solar.fromYmd(y, m, d).getLunar().getYear();
-                  if (year < first || year >= first + 120) {
-                    setError('日期超出 120 个农历年');
-                    return;
-                  }
-                  change({ year, date, hour: s.hour ?? 0, view: 'liunian' });
+                onPalaceSelect={(p) => choose(p)}
+                onStarSelect={(star, p) => choose(p, star.name)}
+                onSiHuaClick={(star, mark) => {
+                  const p = chart.palaces.find((p) => p.stars.some((x) => x.name === star));
+                  if (p) choose(p, star + '化' + mark);
                 }}
               />
-            </label>
-            <select
-              aria-label="流时"
-              disabled={!s.date}
-              value={s.hour ?? 0}
-              onChange={(e) => change({ hour: Number(e.target.value) })}
-            >
-              {BRANCHES.map((b, i) => (
-                <option key={b} value={i}>
-                  {b}时
-                </option>
-              ))}
-            </select>
-          </nav>
-          {error && <p role="alert">{error}</p>}
-        </section>
-        <InsightPanel
-          key={label + JSON.stringify(s)}
-          chart={chart}
-          selection={s}
-          selectTopic={(topic) => change({ topic })}
-        />
+            </div>
+            <nav className="no-print">
+              <label>
+                大限{' '}
+                <select
+                  value={index}
+                  onChange={(e) =>
+                    change({
+                      view: 'daxian',
+                      date: undefined,
+                      year: first + chart.daXians[Number(e.target.value)].startAge - 1,
+                    })
+                  }
+                >
+                  {index < 0 && (
+                    <option disabled value="-1">
+                      未入大限
+                    </option>
+                  )}
+                  {chart.daXians.map((d, i) => (
+                    <option key={i} value={i}>
+                      {d.startAge}–{d.endAge} 岁 · {d.palaceName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                流年{' '}
+                <select
+                  value={s.year}
+                  onChange={(e) =>
+                    change({ year: Number(e.target.value), view: 'liunian', date: undefined })
+                  }
+                >
+                  {Array.from({ length: 120 }, (_, i) => (
+                    <option key={i} value={first + i}>
+                      {first + i} · {i + 1} 岁
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </nav>
+            <nav className="no-print">
+              <label>
+                流月日时{' '}
+                <input
+                  type="date"
+                  value={s.date ?? ''}
+                  min={first + '-01-01'}
+                  max={first + 120 + '-12-31'}
+                  onChange={(e) => {
+                    const date = e.target.value;
+                    if (!date) {
+                      change({ date: undefined });
+                      return;
+                    }
+                    const [y, m, d] = date.split('-').map(Number);
+                    if (y < first || y > first + 120) {
+                      setError('请在出生后 120 个农历年内选择。');
+                      return;
+                    }
+                    const year = Solar.fromYmd(y, m, d).getLunar().getYear();
+                    if (year < first || year >= first + 120) {
+                      setError('日期超出 120 个农历年');
+                      return;
+                    }
+                    change({ year, date, hour: s.hour ?? 0, view: 'liunian' });
+                  }}
+                />
+              </label>
+              <select
+                aria-label="流时"
+                disabled={!s.date}
+                value={s.hour ?? 0}
+                onChange={(e) => change({ hour: Number(e.target.value) })}
+              >
+                {BRANCHES.map((b, i) => (
+                  <option key={b} value={i}>
+                    {b}时
+                  </option>
+                ))}
+              </select>
+            </nav>
+            {error && <p role="alert">{error}</p>}
+          </section>
+          <InsightPanel
+            key={label + JSON.stringify(s)}
+            chart={chart}
+            selection={s}
+            selectTopic={(topic) => change({ topic })}
+          />
+        </div>
       </div>
       <nav className="mobile-dock no-print">
         <button onClick={() => document.querySelector('.explore')?.scrollIntoView()}>工具</button>

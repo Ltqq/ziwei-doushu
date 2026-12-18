@@ -548,3 +548,15 @@ body {
  .study .study-panel{max-height:calc(100dvh - 5rem)}
  .study .study-chat nav{flex-wrap:wrap}
 }
+.script-switch {display:block;position:relative;z-index:3;margin:6px 12px 0 auto;border:1px solid var(--bdr-med);border-radius:7px;background:var(--bg-page);color:var(--tx-2);font-size:13px;padding:4px 10px}
+.wide-toggle{display:none}
+@media screen and (min-width:1600px){
+  .wide-toggle{display:inline-block}
+  .study.wide-study{max-width:2020px}
+  .wide-study .work-area:has(.toolbox):not(:has(.folio)){display:grid;grid-template-columns:minmax(400px,1fr) minmax(0,2.5fr);gap:16px;align-items:start}
+  .wide-study .work-area:has(.toolbox):not(:has(.folio)) .explore{max-height:86dvh;overflow:auto;scrollbar-gutter:stable}
+  .wide-study .work-area:has(.toolbox):not(:has(.folio)) .explore>nav{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wide-study .work-area:has(.toolbox):not(:has(.folio)) .toolbox{padding:12px;overflow:auto}
+  .wide-study .work-area:has(.toolbox):not(:has(.folio)) :is(.year-strip,.school-grid,.lab-grid){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+body:has(nav.fixed.top-0)>.script-switch{position:absolute;top:64px;right:0}

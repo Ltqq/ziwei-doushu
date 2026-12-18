@@ -1,4 +1,5 @@
 'use client';
+import type { LifeEvent } from '@/lib/reading/explore';
 import ClassicAudit from './ClassicAudit';
 import { corpusCompatible } from '@/lib/ziwei/profile';
 import { useEffect, useState, useRef } from 'react';
@@ -41,16 +42,22 @@ export default function InsightPanel({
   const [experimental, setExperimental] = useState(false);
   const [style, setStyle] = useState('详细');
   const [stats, setStats] = useState('');
+  const [localEvents, setLocalEvents] = useState<LifeEvent[]>([]);
   const [memory, setMemory] = useState('');
   const [includeMemory, setIncludeMemory] = useState(false);
   const [memoryStatus, setMemoryStatus] = useState('');
   const memoryKey = dossier(chart) + ':context';
   useEffect(() => {
-    try {
-      setMemory(localStorage.getItem(memoryKey) ?? '');
-    } catch {
-      setMemoryStatus('本机存储不可用');
+    function readBackground() {
+      try {
+        setMemory(localStorage.getItem(memoryKey) ?? '');
+      } catch {
+        setMemoryStatus('本机存储不可用');
+      }
     }
+    readBackground();
+    window.addEventListener('background-copied', readBackground);
+    return () => window.removeEventListener('background-copied', readBackground);
   }, [memoryKey]);
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -451,7 +458,7 @@ export default function InsightPanel({
             <details>
               <summary>本盘长期背景{includeMemory ? ' · 将随提问发送' : ''}</summary>
               <p>
-                本机明文保存，独立于档案备份。勾选后本次对话的提问会附上以下文字，复核模型也可能收到。关闭不会撤回此前发送的内容。
+                本机明文保存，整库加密备份包含已保存背景。勾选后本次对话的提问会附上以下文字，复核模型也可能收到。关闭不会撤回此前发送的内容。
               </p>
               <textarea
                 className="w-full"
@@ -464,6 +471,55 @@ export default function InsightPanel({
                   setIncludeMemory(false);
                 }}
               />
+              <details
+                onToggle={(e) => {
+                  if (!e.currentTarget.open) return;
+                  try {
+                    const entries: LifeEvent[] = JSON.parse(
+                      localStorage.getItem(dossier(chart) + ':events') ?? '[]',
+                    );
+                    setLocalEvents(entries.filter((item) => !item.holdout));
+                  } catch {
+                    setMemoryStatus('档案读取失败');
+                  }
+                }}
+              >
+                <summary>从已记录事件选入背景</summary>
+                <p>复核事件不列出。选中只会填入上方草稿，核对后再勾选发送。</p>
+                {!localEvents.length && <p>未发现可选事件。</p>}
+                {localEvents.map((item, i) => {
+                  const line = [
+                    item.year +
+                      (item.endYear && item.endYear !== item.year ? '–' + item.endYear : '') +
+                      ' 年',
+                    TOPIC_LABEL[item.topic],
+                    item.quiet ? '平静期' : '',
+                    item.note,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  const next = [memory, line].filter(Boolean).join('\n');
+                  return (
+                    <p key={i}>
+                      <button
+                        disabled={memory.split('\n').includes(line)}
+                        onClick={() => {
+                          if (next.length > 1200) {
+                            setMemoryStatus('超出 1200 字，请先精简背景。');
+                            return;
+                          }
+                          setMemory(next);
+                          setIncludeMemory(false);
+                          setMemoryStatus('已加入草稿，尚未发送。');
+                        }}
+                      >
+                        加入草稿
+                      </button>{' '}
+                      {line}
+                    </p>
+                  );
+                })}
+              </details>
               <nav>
                 <button
                   onClick={() => {

@@ -1,3 +1,4 @@
+import { simplified } from '../ziwei/script';
 import { classicAudit, patternReview } from './pattern-review';
 import { corpusCompatible, profileLabel } from '../ziwei/profile';
 import { examples } from './catalog';
@@ -299,7 +300,7 @@ export async function searchReadings(
     })),
   ];
   const hits = [];
-  const term = query.trim();
+  const term = simplified(query.trim());
   // 同一时间词也会出现在前后年的回顾中，优先定位本人查询的年份。
   const target = term.match(/^(\d{4})\s*年?$/)?.[1];
   if (target)

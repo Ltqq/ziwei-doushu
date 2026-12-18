@@ -1,11 +1,13 @@
 'use client';
+import { simplified } from '@/lib/ziwei/script';
 import type { Reading } from '@/lib/reading/report';
 import { useState } from 'react';
 
 export default function ClassicAudit({ audit, age }: { audit: Reading['classicAudit']; age: number }) {
   const [all, setAll] = useState(false);
   const [q, setQ] = useState('');
-  const match = (x: { name: string; note: string }) => (x.name + x.note).includes(q.trim());
+  const term = simplified(q.trim());
+  const match = (x: { name: string; note: string }) => (x.name + x.note).includes(term);
   const visible = audit.natal.map((g) => ({
     ...g,
     items: g.items.filter((x) => match(x) && (all || q || x.matched)),

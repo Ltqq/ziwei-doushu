@@ -1,4 +1,5 @@
 'use client';
+import { restore, type Archive } from '@/lib/ziwei/archive';
 import ReadingFinder from './ReadingFinder';
 import { profileLabel } from '@/lib/ziwei/profile';
 import { Paths, Schools, Contrast, ExportStudy, download } from './StudyLab';
@@ -29,7 +30,7 @@ type Props = {
   change: (update: Partial<Selection>) => void;
 };
 type Snapshot = { title: string; text: string; at: string };
-export function dossier(c: ZiweiChart) {
+export function dossier(c: ZiweiChart, named = true) {
   const { year, month, day, hour, gender } = c.birthInfo;
   return (
     'ziwei:study:' +
@@ -37,7 +38,8 @@ export function dossier(c: ZiweiChart) {
     (c.birthInfo.unknownTime ? '-candidate' : '') +
     (c.birthInfo.leapMonthPolicy && c.birthInfo.leapMonthPolicy !== 'split'
       ? '-' + c.birthInfo.leapMonthPolicy
-      : '')
+      : '') +
+    (named && c.birthInfo.name?.trim() ? '@' + encodeURIComponent(c.birthInfo.name.trim()) : '')
   );
 }
 export function saveSnapshot(c: ZiweiChart, title: string, text: string) {
@@ -54,6 +56,8 @@ export function saveSnapshot(c: ZiweiChart, title: string, text: string) {
 }
 function Journal({ chart, s, selectCandidate }: Pick<Props, 'chart' | 's' | 'selectCandidate'>) {
   const key = dossier(chart);
+  const oldKey = dossier(chart, false);
+  const [legacy, setLegacy] = useState<Archive>({});
   const [notes, setNotes] = useState<Snapshot[]>([]);
   const [events, setEvents] = useState<LifeEvent[]>([]);
   const [year, setYear] = useState(s.year);
@@ -103,6 +107,14 @@ function Journal({ chart, s, selectCandidate }: Pick<Props, 'chart' | 's' | 'sel
   useEffect(() => {
     function refresh() {
       try {
+        if (oldKey !== key) {
+          const rows: Archive = {};
+          for (const field of [':events', ':notes', ':context']) {
+            const raw = localStorage.getItem(oldKey + field);
+            if (raw && raw !== '[]') rows[key + field] = raw;
+          }
+          setLegacy(rows);
+        }
         setNotes(JSON.parse(localStorage.getItem(key + ':notes') ?? '[]'));
         setEvents(JSON.parse(localStorage.getItem(key + ':events') ?? '[]'));
       } catch {
@@ -131,8 +143,28 @@ function Journal({ chart, s, selectCandidate }: Pick<Props, 'chart' | 's' | 'sel
     <section>
       <h2>事件与时辰对照</h2>
       <p>
-        按农历年记录真实经历。档案与当前排盘日期、性别和时支关联，明文保存在本浏览器。同一排盘资料共享档案，备注不会传给模型。
+        按农历年记录真实经历。档案按姓名、排盘日期、性别和时支区分，明文保存在本浏览器。同名或未填写姓名且排盘资料相同时共用档案。备注默认不发给模型。
       </p>
+      {Object.keys(legacy).length > 0 && (
+        <details>
+          <summary>发现同盘的旧版或未署名资料</summary>
+          <p>可能属于其他人。确认属于当前姓名后再复制事件、解读和背景。原件保留，已有背景不覆盖。</p>
+          <button
+            onClick={() => {
+              try {
+                restore(localStorage, legacy);
+                window.dispatchEvent(new Event('background-copied'));
+                window.dispatchEvent(new Event('study-saved'));
+                setLegacy({});
+              } catch {
+                setError('复制失败，请检查存储空间。');
+              }
+            }}
+          >
+            复制到当前档案
+          </button>
+        </details>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -388,7 +420,10 @@ function Journal({ chart, s, selectCandidate }: Pick<Props, 'chart' | 's' | 'sel
                 const d = JSON.parse(await file.text());
                 if (
                   d.version !== 1 ||
-                  d.key !== key ||
+                  (d.key !== key &&
+                    !(
+                      d.key === oldKey && window.confirm('旧版备份未区分姓名，确认属于当前命盘并合并？')
+                    )) ||
                   !Array.isArray(d.notes) ||
                   !Array.isArray(d.events) ||
                   !d.notes.every((n: Snapshot) =>

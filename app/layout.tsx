@@ -1,3 +1,4 @@
+import ScriptSwitch from '@/components/ScriptSwitch';
 import type { Metadata } from 'next';
 import './globals.css';
 import { ThemeProvider } from '@/components/ThemeProvider';
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-screen">
         <ThemeProvider>
+          <ScriptSwitch/>
           {children}
         </ThemeProvider>
       </body>

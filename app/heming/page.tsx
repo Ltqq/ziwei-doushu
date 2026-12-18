@@ -2,7 +2,8 @@
 import {RelationStudy} from '@/components/RelationStudy'
 import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import BirthForm, { type BirthFormState } from '@/components/BirthForm';
+import Recall from '@/components/Recall';
+import { type BirthFormState } from '@/components/BirthForm';
 import { formToBirthInfo } from '@/lib/ziwei/share';
 import ProfilePicker from '@/components/ProfilePicker';
 import {profileLabel,type Profile} from '@/lib/ziwei/profile';
@@ -216,7 +217,7 @@ export default function HemingPage() {
           {/* 甲方 */}
           <div style={cardStyle}>
             <span style={labelStyle}>甲方 — A</span>
-            <BirthForm
+            <Recall side="甲方"
               hideSubmit
               onSubmit={() => {}}
               onFormSave={setFormA}
@@ -226,7 +227,7 @@ export default function HemingPage() {
           {/* 乙方 */}
           <div style={cardStyle}>
             <span style={labelStyle}>乙方 — B</span>
-            <BirthForm
+            <Recall side="乙方"
               hideSubmit
               onSubmit={() => {}}
               onFormSave={setFormB}

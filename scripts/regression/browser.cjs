@@ -62,8 +62,20 @@ const { chromium } = require('playwright'),
     await p.locator('summary').filter({ hasText: '格局条件与运限对照' }).click();
     await wait('三奇加会 ·');
     await click('《全书》四表 · 49 条逐项核对');
-    await p.getByLabel('查格名或条件').fill('风云际会');
+    await p.getByLabel('查格名或条件').fill('風雲際會');
     await wait('1. 风云际会');
+    await p.setViewportSize({ width: 1800, height: 1050 });
+    await click('繁體');
+    await wait('1. 風雲際會');
+    await click('简体');
+    await wait('1. 风云际会');
+    assert.equal(await p.locator('.work-area').evaluate((e) => getComputedStyle(e).display), 'grid');
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 1800);
+    await click('切换双栏');
+    assert.equal(await p.locator('.work-area').evaluate((e) => getComputedStyle(e).display), 'block');
+    await click('切换三栏');
+    await p.setViewportSize({ width: 1366, height: 960 });
+    console.log('wide & script');
     await click('飞入');
     await click('飞出');
     await click('双盘对照');
@@ -151,16 +163,85 @@ const { chromium } = require('playwright'),
     await wait('本站白话导读');
     await p.getByText('对读与辨析').first().click();
     await wait('双禄的定义有分歧');
+    await p.goto(url + '/chart');
+    await p.waitForTimeout(800);
+    await p.getByLabel(/在此浏览器保存出生资料/).check();
+    await p.getByPlaceholder('请输入姓名').fill('甲测试');
+    await fill(p, '1984');
+    await p.locator('button[type=submit]').click();
+    await wait('保存本次解读');
+    await click('档案与校时');
+    await wait('发现同盘的旧版或未署名资料');
+    assert.equal(await p.getByText('复盘当年', { exact: true }).count(), 0);
+    await click('发现同盘的旧版或未署名资料');
+    await click('复制到当前档案');
+    await wait('复盘当年');
+    await click('← 重新起盘');
+    await p.getByPlaceholder('请输入姓名').fill('乙测试');
+    await p.locator('button[type=submit]').click();
+    await wait('保存本次解读');
+    await click('档案与校时');
+    await wait('发现同盘的旧版或未署名资料');
+    assert.equal(await p.getByText('复盘当年', { exact: true }).count(), 0);
+    await click('← 重新起盘');
+    await click('整库加密备份与恢复');
+    const pass = p.getByLabel('备份口令');
+    await pass.fill('test-password');
+    const [backup] = await Promise.all([p.waitForEvent('download'), click('下载加密备份')]);
+    const path = folder + '/test.ziwei';
+    await backup.saveAs(path);
+    assert.ok(!require('node:fs').readFileSync(path).includes('甲测试'));
+    await p.evaluate(() => localStorage.clear());
+    await p.reload();
+    await p.waitForTimeout(800);
+    await click('整库加密备份与恢复');
+    const upload = p.getByLabel('读取加密备份');
+    await pass.fill('wrong-password');
+    await upload.setInputFiles(path);
+    await wait('口令错误');
+    assert.equal(await p.evaluate(() => localStorage.getItem('ziwei_history')), null);
+    for (let i = 0; i < 2; i++) {
+      await pass.fill('test-password');
+      await upload.setInputFiles(path);
+      await wait('含 2 条出生资料');
+      await click('确认合并');
+      await wait('已恢复');
+      await wait('甲测试');
+    }
+    assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ziwei_history')).length), 2);
+    assert.equal(
+      await p.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              Object.keys(localStorage).find((k) => k.includes('@') && k.endsWith(':events')),
+            ),
+          ).length,
+      ),
+      1,
+    );
+    console.log('backup');
     await p.goto(url + '/heming');
     await p.waitForTimeout(1200);
-    for (let i = 0; i < 2; i++) await fill(p.locator('form').nth(i), String(1984 + i));
+    await p.getByLabel('甲方最近命盘').selectOption({ index: 2 });
+    await p.getByLabel('乙方最近命盘').selectOption({ index: 1 });
+    await p
+      .getByPlaceholder('请输入姓名')
+      .first()
+      .evaluate((el) => el.value);
+    assert.equal(await p.getByPlaceholder('请输入姓名').first().inputValue(), '甲测试');
+    await fill(p.locator('form').nth(1), '1985');
     await click('开始合盘分析');
     await wait('五个相处维度');
     await click('关系专题 · 自定义权重与十年对照');
     await click('合作伙伴');
     await wait('合作伙伴 · 专题分');
     await width('heming');
-    await p.locator('form').first().getByLabel(/时辰不详/).check();
+    await p
+      .locator('form')
+      .first()
+      .getByLabel(/时辰不详/)
+      .check();
     await click('重新对照双方盘面');
     await wait('种有效盘面组合');
     await width('unknown');
@@ -171,7 +252,8 @@ const { chromium } = require('playwright'),
     await p.context().setOffline(true);
     await p.reload();
     await p.waitForTimeout(1500);
-    await fill(p, '1984');
+    await p.getByLabel('离线最近命盘').selectOption({ index: 1 });
+    assert.equal(await p.getByPlaceholder('请输入姓名').inputValue(), '乙测试');
     await p.locator('button[type=submit]').click();
     await wait('三方四正');
     await width('offline');

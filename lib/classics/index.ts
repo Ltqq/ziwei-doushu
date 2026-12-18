@@ -1,3 +1,4 @@
+import { simplified } from '../ziwei/script';
 /**
  * 古籍原典查询库 — 入口
  *
@@ -54,16 +55,18 @@ export function getParagraphById(id: string) {
  * 全文搜索
  *
  * 简单子字符串匹配（不分词，对中文 OK）
- * 大小写不敏感、繁简转换暂不支持
+ * 繁体输入同时检索简体文本，返回原段落
  */
 export function searchClassics(query: string, limit = 30): SearchHit[] {
-  const q = query.trim();
-  if (q.length < 1) return [];
+  const raw = query.trim();
+  const normal = simplified(raw);
+  if(!raw)return [];
 
   const hits: SearchHit[] = [];
   for (const book of ALL_BOOKS) {
     for (const chapter of book.chapters) {
       for (const p of chapter.paragraphs) {
+        const q = p.text.includes(raw) ? raw : normal;
         const idx = p.text.indexOf(q);
         if (idx < 0) continue;
 

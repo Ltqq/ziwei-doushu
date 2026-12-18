@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import BirthForm from '@/components/BirthForm';
+import Recall from '@/components/Recall';
 import ProfilePicker from '@/components/ProfilePicker';
 import { profileLabel } from '@/lib/ziwei/profile';
 import ChartBoard from '@/components/ChartBoard';
@@ -49,7 +49,7 @@ export default function Offline() {
       <p role="status">{message}</p>
       <p>在浏览器本地计算。离线包仅包含页面资源，不保存命盘。全球地点检索和 AI 解读需要联网。</p>
       {!c ? (
-        <BirthForm
+        <Recall side="离线"
           onSubmit={(b) => {
             const chart = generateChart(b);
             setChart(chart);

@@ -1,4 +1,5 @@
 'use client';
+import LocalArchive from '@/components/LocalArchive';
 import { useState } from 'react';
 import BirthForm, { type BirthFormState } from '@/components/BirthForm';
 import { generateChart } from '@/lib/ziwei/algorithm';
@@ -37,6 +38,7 @@ export default function ChartPage() {
           if (remember && form) save(form);
         }}
       />
+      <LocalArchive/>
       {!!history.length && (
         <section className="mt-6">
           <h2>最近命盘</h2>
